@@ -110,7 +110,7 @@ A plugin is a small program that Focus Board runs now and then and shows as a ca
 - [`plugins/photos-of-the-day.swift`](plugins/photos-of-the-day.swift): a picture from your own Photos library. A photo taken on this day in an earlier year ("7 years ago today"), else one of your favourites, else any photo; screenshots skipped, wide photos and favourites first. macOS asks once whether Focus Board may read your photos; nothing leaves your Mac. Options: `album` (only photos from that album), `pick` (`on-this-day`, `favourites` or `any`). Refresh picks another one.
 - [`plugins/daily-image.sh`](plugins/daily-image.sh): the Wikimedia Commons picture of the day (free, no account or key; once a day it fetches the picture and keeps it on your Mac).
 
-Click a card to open its link (the picture's page, or Photos); right-click to refresh it or hide it until tomorrow.
+Click a card to open its link (the picture's page, or your photo full size in Preview); right-click to refresh it or hide it until tomorrow.
 
 Turn a plugin on in `config.json`:
 

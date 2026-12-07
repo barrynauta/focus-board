@@ -4,7 +4,8 @@
 // your favourites, else any photo. Screenshots are skipped, wide photos are preferred (the card is a wide
 // banner), favourites go first. The pick stays the same all day; Refresh picks another one.
 // Nothing leaves your Mac: the photo is read through Apple's Photos framework (macOS asks once whether Focus
-// Board may) and a copy of 1200 px is kept in $FOCUSBOARD_CACHE for a week.
+// Board may). Two copies are kept in $FOCUSBOARD_CACHE for a week: 1200 px for the card, and 2560 px that a
+// click on the card opens (in Preview, or whatever opens JPEG files), to see the whole photo.
 //
 // Options (config.json "options"):
 //   album: only photos from the album with this name
@@ -82,13 +83,17 @@ o.isSynchronous = true
 o.deliveryMode = .highQualityFormat
 o.resizeMode = .exact
 o.isNetworkAccessAllowed = true
-var image: NSImage?
-PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 1200, height: 1200),
-                                      contentMode: .aspectFit, options: o) { img, _ in image = img }
-guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-      let jpg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { fail("could not load the photo") }
-let picture = cache.appendingPathComponent("picture-\(stamp)\(force ? "-\(Int(Date().timeIntervalSince1970))" : "").jpg")
-try jpg.write(to: picture)
+func save(_ size: CGFloat, _ prefix: String) throws -> URL {
+    var image: NSImage?
+    PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: size, height: size),
+                                          contentMode: .aspectFit, options: o) { img, _ in image = img }
+    guard let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+          let jpg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { fail("could not load the photo") }
+    let url = cache.appendingPathComponent("\(prefix)-\(stamp)\(force ? "-\(Int(Date().timeIntervalSince1970))" : "").jpg")
+    try jpg.write(to: url)
+    return url
+}
+let picture = try save(1200, "picture"), full = try save(2560, "full")
 
 // the words: when it was taken, and how long ago
 var title = "From your photos", subtitle = "Photos"
@@ -102,14 +107,14 @@ if let taken = asset.creationDate {
     subtitle = f.string(from: taken) + (albumName.map { " · \($0)" } ?? "")
 }
 let card: [String: String] = ["title": title, "subtitle": subtitle, "image": picture.path,
-                              "link": "file:///System/Applications/Photos.app"]
+                              "link": full.absoluteString]
 let data = try JSONSerialization.data(withJSONObject: card)
 try data.write(to: cardFile)
 
 // keep a week
 let week = Date().addingTimeInterval(-7 * 86400)
 for f in (try? FileManager.default.contentsOfDirectory(at: cache, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-where f.lastPathComponent.hasPrefix("picture-") || f.lastPathComponent.hasPrefix("card-") {
+where ["picture-", "full-", "card-"].contains(where: { f.lastPathComponent.hasPrefix($0) }) {
     if let m = try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, m < week {
         try? FileManager.default.removeItem(at: f)
     }
