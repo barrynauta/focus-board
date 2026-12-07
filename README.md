@@ -105,15 +105,20 @@ List the files in a JSON file:
 
 ## Plugins
 
-A plugin is a small program that Focus Board runs now and then and shows as a card at the top of the Today tab. One comes with it: [`plugins/daily-image.sh`](plugins/daily-image.sh), the Wikimedia Commons picture of the day (free, no account or key; once a day it fetches the picture and keeps it on your Mac). Click the card to open the picture's page; right-click to refresh it or hide it until tomorrow.
+A plugin is a small program that Focus Board runs now and then and shows as a card at the top of the Today tab. Two come with it:
+
+- [`plugins/photos-of-the-day.swift`](plugins/photos-of-the-day.swift): a picture from your own Photos library. A photo taken on this day in an earlier year ("7 years ago today"), else one of your favourites, else any photo; screenshots skipped, wide photos and favourites first. macOS asks once whether Focus Board may read your photos; nothing leaves your Mac. Options: `album` (only photos from that album), `pick` (`on-this-day`, `favourites` or `any`). Refresh picks another one.
+- [`plugins/daily-image.sh`](plugins/daily-image.sh): the Wikimedia Commons picture of the day (free, no account or key; once a day it fetches the picture and keeps it on your Mac).
+
+Click a card to open its link (the picture's page, or Photos); right-click to refresh it or hide it until tomorrow.
 
 Turn a plugin on in `config.json`:
 
 ```json
 "plugins": [
-  {"name": "daily-image", "everyMinutes": 60, "place": "today",
-   "url": "https://raw.githubusercontent.com/barrynauta/mac-apps/main/focus-board/plugins/daily-image.sh",
-   "options": {"lang": "en"}}
+  {"name": "photos-of-the-day", "everyMinutes": 60, "place": "today",
+   "url": "https://raw.githubusercontent.com/barrynauta/mac-apps/main/focus-board/plugins/photos-of-the-day.swift",
+   "options": {"pick": "on-this-day"}}
 ]
 ```
 
@@ -123,11 +128,11 @@ Turn a plugin on in `config.json`:
 | `url` | optional: where to download it from when it is not in the plugins folder yet. Downloaded once, never updated; to update, delete the file |
 | `everyMinutes` | how often it runs (default 60). The daily image fetches only once a day, whatever this says |
 | `place` | where the card shows: `today` (the only place so far) |
-| `options` | handed to the program as environment variables `FOCUSBOARD_OPTION_<NAME>`, e.g. `FOCUSBOARD_OPTION_LANG` |
+| `options` | handed to the program as environment variables `FOCUSBOARD_OPTION_<NAME>`, e.g. `FOCUSBOARD_OPTION_PICK` (the daily image takes `lang`, default `en`) |
 
 Only plugins listed in `config.json` run; a file in the plugins folder does nothing by itself. Restart Focus Board after changing the list.
 
-**Writing your own.** Any executable works: a shell script, Python (`.py` runs with `/usr/bin/python3`), a compiled program. It prints one JSON object, every field optional:
+**Writing your own.** Any executable works: a shell script, Python (`.py` runs with `/usr/bin/python3`), a compiled program, or a Swift file, which Focus Board compiles once with `swiftc` (and again when the file changes), so it can use Apple frameworks such as Photos. It prints one JSON object, every field optional:
 
 ```json
 {"title": "Waterfall above the Panixersee", "subtitle": "Picture of the day · CC BY-SA 4.0",

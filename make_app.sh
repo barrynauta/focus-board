@@ -22,6 +22,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSPhotoLibraryUsageDescription</key><string>A Focus Board plugin shows a picture from your own library at the top of the Today tab. It only reads, and nothing leaves your Mac.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Focus Board shows your calendar of today and the coming days next to your todo boards. It only reads.</string>
 </dict>
 </plist>

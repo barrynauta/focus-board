@@ -5,7 +5,8 @@ import SwiftUI
 /// Focus Board runs now and then and shows as a card. Only the ones listed under "plugins" in config.json
 /// run, so dropping a file in the folder does nothing by itself.
 ///
-/// A plugin is any executable (a shell or Python script, a binary). It prints one JSON object:
+/// A plugin is any executable (a shell or Python script, a binary), or a Swift file, which is compiled once
+/// (again when it changes) into its cache folder. It prints one JSON object:
 ///
 ///     {"title": "...", "subtitle": "...", "text": "...", "image": "/a/local/file.jpg", "link": "https://..."}
 ///
@@ -99,7 +100,27 @@ final class Plugins: ObservableObject {
         for (k, v) in p.options ?? [:] { env["FOCUSBOARD_OPTION_" + k.uppercased().replacingOccurrences(of: "-", with: "_")] = v }
 
         let proc = Process()
-        if fm.isExecutableFile(atPath: script.path) {
+        if script.pathExtension == "swift" {
+            // compiled once into the cache folder, and again when the source is newer than the program
+            let bin = cache.appendingPathComponent(".program")
+            func mtime(_ u: URL) -> Date? { (try? fm.attributesOfItem(atPath: u.path))?[.modificationDate] as? Date }
+            if let built = mtime(bin), let src = mtime(script), built >= src {} else {
+                let cc = Process()
+                cc.executableURL = URL(fileURLWithPath: "/usr/bin/swiftc")
+                cc.arguments = ["-O", script.path, "-o", bin.path]
+                let ccErr = Pipe()
+                cc.standardError = ccErr
+                cc.standardOutput = FileHandle.nullDevice
+                do { try cc.run() } catch { return .failure(.init(message: "cannot run swiftc: \(error.localizedDescription)")) }
+                let msg = Task.detached { ccErr.fileHandleForReading.readDataToEndOfFile() }
+                let until = Date().addingTimeInterval(240)
+                while cc.isRunning && Date() < until { try? await Task.sleep(nanoseconds: 200_000_000) }
+                if cc.isRunning { cc.terminate(); return .failure(.init(message: "compiling took too long")) }
+                let text = String(decoding: await msg.value, as: UTF8.self)
+                guard cc.terminationStatus == 0 else { return .failure(.init(message: "does not compile: \(text.suffix(300))")) }
+            }
+            proc.executableURL = bin
+        } else if fm.isExecutableFile(atPath: script.path) {
             proc.executableURL = script
         } else {
             // not executable: pick the interpreter by extension
