@@ -18,16 +18,16 @@ enum Screenshots {
         seedTasks(store)
         seedCalendar()
 
-        await shoot(MainView(initialTab: 1), "matrix", to: out)
-        await shoot(MainView(initialTab: 0), "today", to: out)
-        await shoot(MainView(initialTab: 2), "calendar", to: out)
+        await shoot(windowed(MainView(initialTab: 1)), "matrix", to: out)
+        await shoot(windowed(MainView(initialTab: 0)), "today", to: out)
+        await shoot(windowed(MainView(initialTab: 2)), "calendar", to: out)
         if let it = store.todayItems.first {
-            await shoot(TaskDetail(item: it).background(Color(nsColor: .windowBackgroundColor)), "detail", to: out)
+            await shoot(windowed(TaskDetail(item: it)), "detail", to: out)
         }
         store.startFocus()
         FocusPanel.shared.hide()
         try? await Task.sleep(for: .seconds(3))
-        await shoot(FocusView().frame(width: 340), "focus", to: out)
+        await shoot(FocusView().frame(width: 340).padding(28).shadow(color: .black.opacity(0.25), radius: 12, y: 6), "focus", to: out)
         store.stopFocus()
     }
 
@@ -89,12 +89,26 @@ enum Screenshots {
         ])
     }
 
+    /// A solid window background, rounded corners, a hairline border and a soft shadow, on a transparent
+    /// margin: the picture reads as a window on light and dark pages alike.
+    private static func windowed<V: View>(_ view: V) -> some View {
+        view
+            .background(Color(nsColor: .windowBackgroundColor))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.black.opacity(0.18), lineWidth: 1))
+            .padding(28)
+            .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+    }
+
     /// Show the view in a borderless light-mode window, let it lay out, save it at screen scale.
     private static func shoot<V: View>(_ view: V, _ name: String, to out: URL) async {
         let host = NSHostingView(rootView: view.environmentObject(Store.shared))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
         w.appearance = NSAppearance(named: .aqua)
+        w.isOpaque = false
+        w.backgroundColor = .clear
+        w.hasShadow = false
         w.contentView = host
         w.center()
         w.orderFrontRegardless()

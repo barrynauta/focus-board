@@ -1,24 +1,42 @@
 # Focus Board
 
-A macOS menu-bar app to work through the day one task at a time: an Eisenhower matrix for your tasks, a Today list with a Pomodoro timer, and your calendar next to it.
+A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: an Eisenhower matrix to sort your tasks, a Today list to work from with a Pomodoro timer, and your calendar.
 
-<img src="docs/matrix.png" width="680" alt="The matrix: Do, Schedule, Delegate and Delete, with tasks in each quadrant">
+(All tasks and events in the pictures below are made up.)
 
-- **Matrix**: four quadrants, classic Eisenhower by default (Do, Schedule, Delegate, Delete). Rename and recolour them under the gear menu, *Quadrants...*. Add a task with the bar at the top, move it with a right-click, click it for the details (edit the text and notes there).
-- **Today**: pick tasks into a Today list with the sun button, drag to reorder, tick them off with the circle. Ticked off by mistake? Open *Done today* and click the check to undo.
-- **Focus mode**: a small always-on-top panel with the first Today task and a Pomodoro timer (25/5, a long break of 15 after 4; adjustable). Pause, *Done*, *Later* (to the end of Today), stop. A sound marks the end of a focus period or break.
-- **Calendar**: two columns side by side, *Today* (all-day events first, a red now-line, past events dimmed) and *Upcoming* (the next 7 days). Read only, from macOS Calendar, so every account you added there (iCloud, Google, Exchange). Hide calendars in the tab's *Calendars* menu; click an event for its details. macOS asks for calendar access the first time you open the tab.
+### Matrix: sort what you have to do
 
-<p>
-<img src="docs/today.png" width="440" alt="Today: four tasks picked from the matrix, with focus time per task">
-<img src="docs/detail.png" width="380" alt="Details of a task: quadrant, notes, focus time, and buttons to move or edit it">
-</p>
-<p>
-<img src="docs/focus.png" width="340" alt="Focus mode: the current task with a 25-minute timer">
-</p>
-<img src="docs/calendar.png" width="680" alt="Calendar: today's events with a now-line next to the coming seven days">
+Every task sits in one of four quadrants. By default they are the classic Eisenhower ones: **Do** (urgent and important), **Schedule** (important, not urgent), **Delegate** (urgent, not important) and **Delete** (neither). Rename and recolour them under the gear menu, *Quadrants...*.
 
-(All tasks and events in these pictures are made up.)
+Type a task in the bar at the top and pick its quadrant. Right-click a task to move it to another quadrant, tick it off, or put it on Today; the sun button does the last one too. Tasks with a filled sun are already on Today.
+
+<img src="docs/matrix.png" width="736" alt="The matrix with the four classic quadrants and a few tasks in each">
+
+### Today: the short list you work from
+
+The tasks you picked for today, in the order you want to do them: drag to reorder, click the circle when a task is done. The coloured bar and chip show the quadrant a task came from, and the time shows how long you focused on it today. Ticked off by mistake? Open *Done today* and click the check to undo.
+
+<img src="docs/today.png" width="496" alt="Today: four tasks in order, two with focus time">
+
+### Details of a task
+
+Click a task, in Today or in the matrix, to see everything about it: quadrant, notes, when it was added and how long you focused on it. From here you can move it, tick it off, take it off Today, or edit its text and notes.
+
+<img src="docs/detail.png" width="436" alt="Details of a task: quadrant chip, notes, added date, focus time, and buttons">
+
+### Focus mode
+
+*Start focus* opens a small panel that stays on top of your other windows, with the first task of Today and a Pomodoro timer: 25 minutes of focus, 5 minutes of break, a long break of 15 after four rounds (all adjustable in the gear menu). The dots count the focus periods you did today. The buttons pause, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. A sound marks the end of each focus period and break. The panel never takes the keyboard away from what you are working on.
+
+<img src="docs/focus.png" width="396" alt="Focus panel: the current task and a 24:55 countdown with pause, done, later and stop buttons">
+
+### Calendar: today and the week ahead
+
+Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu, and click an event for its location, attendees and notes. macOS asks for calendar access the first time you open the tab.
+
+<img src="docs/calendar.png" width="736" alt="Calendar: today's events with a now-line at 13:40 next to the coming seven days">
+
+## Your data
 
 Everything stays on your Mac, in `~/Library/Application Support/FocusBoard/`:
 
