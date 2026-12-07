@@ -1,0 +1,115 @@
+import Foundation
+import SwiftUI
+
+/// Where Focus Board keeps its files: ~/Library/Application Support/FocusBoard/.
+/// FOCUSBOARD_HOME overrides the folder (handy for tests).
+enum AppPaths {
+    static let folder: URL = {
+        if let h = ProcessInfo.processInfo.environment["FOCUSBOARD_HOME"] {
+            return URL(fileURLWithPath: NSString(string: h).expandingTildeInPath)
+        }
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("FocusBoard")
+    }()
+    static var config: URL { folder.appendingPathComponent("config.json") }
+    static var tasks: URL { folder.appendingPathComponent("tasks.json") }
+    static var data: URL { folder.appendingPathComponent("data.json") }
+
+    static func ensureFolder() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+}
+
+func expand(_ path: String) -> URL { URL(fileURLWithPath: NSString(string: path).expandingTildeInPath) }
+
+/// One quadrant of the matrix: a stable id, a name and a colour, both changeable in the app.
+struct QuadrantDef: Codable, Hashable, Identifiable {
+    var id: String
+    var name: String
+    var color: String          // a name from QuadrantDef.palette
+    var hint: String? = nil    // small grey text next to the name, e.g. "#urgent"
+
+    static let palette: [(String, Color)] = [
+        ("red", .red), ("orange", .orange), ("yellow", .yellow), ("green", .green), ("mint", .mint),
+        ("teal", .teal), ("cyan", .cyan), ("blue", .blue), ("indigo", .indigo), ("purple", .purple),
+        ("pink", .pink), ("brown", .brown), ("gray", .gray),
+    ]
+    var swiftColor: Color { Self.palette.first { $0.0 == color }?.1 ?? .gray }
+
+    /// Classic Eisenhower: urgent x important.
+    static let classic: [QuadrantDef] = [
+        .init(id: "do", name: "Do", color: "red", hint: "urgent, important"),
+        .init(id: "schedule", name: "Schedule", color: "blue", hint: "important, not urgent"),
+        .init(id: "delegate", name: "Delegate", color: "orange", hint: "urgent, not important"),
+        .init(id: "delete", name: "Delete", color: "gray", hint: "neither"),
+    ]
+}
+
+/// ~/Library/Application Support/FocusBoard/config.json. Every field is optional; without the file
+/// Focus Board keeps its tasks in tasks.json next to it and shows the classic Eisenhower matrix.
+struct AppConfig: Codable {
+    /// "local" (default): tasks in tasks.json. "markdown": open checklist lines in markdown files.
+    var source: String = "local"
+    /// The four quadrants, in grid order: top left, top right, bottom left, bottom right.
+    var quadrants: [QuadrantDef] = QuadrantDef.classic
+    /// Extra quadrants shown folded under the matrix (markdown source only, e.g. a "Wait" list).
+    var folded: [QuadrantDef] = []
+    /// Where the app keeps Today, focus time and settings; default data.json in the app folder.
+    var dataFile: String? = nil
+    /// The bear from Posture Pal bowing at the start and end of a focus period.
+    var pal: Bool = false
+    var markdown: MarkdownConfig? = nil
+
+    struct MarkdownConfig: Codable {
+        /// A JSON file {"<board id>": {"path": "...", "title": "...", "section": "..."}, ...}.
+        var boards: String
+        /// Board ids in the order the picker shows them; others follow alphabetically.
+        var order: [String]? = nil
+        /// Boards where new lines go at the end of the first block (before the first "## ") instead of under it.
+        var appendToFirstBlock: [String]? = nil
+        /// Which quadrant an item lands in; the first rule that matches wins. A rule has "board" and/or
+        /// "tag" (urgent, important, followup, low, or "none" for lines without a tag) and "quadrant".
+        var rules: [Rule] = Rule.defaults
+    }
+
+    struct Rule: Codable {
+        var board: String? = nil
+        var tag: String? = nil
+        var quadrant: String
+
+        static let defaults: [Rule] = [
+            .init(tag: "urgent", quadrant: "do"), .init(tag: "important", quadrant: "schedule"),
+            .init(tag: "followup", quadrant: "delegate"), .init(tag: "low", quadrant: "delete"),
+            .init(tag: "none", quadrant: "delete"),
+        ]
+    }
+
+    init() {}
+    // tolerant decoding: a missing field keeps its default
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppConfig()
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? d.source
+        quadrants = try c.decodeIfPresent([QuadrantDef].self, forKey: .quadrants) ?? d.quadrants
+        if quadrants.count != 4 { quadrants = d.quadrants }
+        folded = try c.decodeIfPresent([QuadrantDef].self, forKey: .folded) ?? []
+        dataFile = try c.decodeIfPresent(String.self, forKey: .dataFile)
+        pal = try c.decodeIfPresent(Bool.self, forKey: .pal) ?? false
+        markdown = try c.decodeIfPresent(MarkdownConfig.self, forKey: .markdown)
+    }
+
+    static func load() -> AppConfig {
+        guard let d = try? Data(contentsOf: AppPaths.config) else { return AppConfig() }
+        return (try? JSONDecoder().decode(AppConfig.self, from: d)) ?? AppConfig()
+    }
+
+    func save() {
+        AppPaths.ensureFolder()
+        let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        if let d = try? enc.encode(self) { try? d.write(to: AppPaths.config, options: .atomic) }
+    }
+
+    var usesMarkdown: Bool { source == "markdown" && markdown != nil }
+    var dataURL: URL { dataFile.map(expand) ?? AppPaths.data }
+    var allQuadrants: [QuadrantDef] { quadrants + folded }
+}

@@ -1,0 +1,573 @@
+import SwiftUI
+
+struct MainView: View {
+    @EnvironmentObject var store: Store
+    @State private var tab = 0
+    @State private var boardID = BoardsView.all
+    @State private var showQuadrants = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Picker("", selection: $tab) {
+                Text("Today (\(store.todayItems.count))").tag(0)
+                Text("Matrix").tag(1)
+                Text("Calendar").tag(2)
+            }
+            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.bottom, 8)
+            if tab != 2 { AddBar(boardID: boardID, toToday: tab == 0) }
+            if let e = store.error {
+                HStack {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(e).font(.caption).lineLimit(3)
+                    Spacer()
+                    Button("OK") { store.error = nil }.controlSize(.small)
+                }
+                .padding(8).background(.orange.opacity(0.12)).padding(.horizontal, 12)
+            }
+            switch tab {
+            case 0: TodayView(tab: $tab)
+            case 1: BoardsView(boardID: $boardID)
+            default: CalendarTab()
+            }
+            Divider()
+            footer
+        }
+        .frame(width: tab == 0 ? 440 : 680, height: tab == 0 ? 600 : 700)
+        .onAppear { store.reload() }
+        .sheet(isPresented: $showQuadrants) { QuadrantSettings().environmentObject(store) }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Focus Board").font(.headline)
+                Text(summary).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if store.focusing {
+                Button { FocusPanel.shared.show() } label: {
+                    Label(clock(store.remaining), systemImage: "timer")
+                }
+            } else {
+                Button { store.startFocus() } label: { Label("Start focus", systemImage: "play.fill") }
+                    .keyboardShortcut(.return)
+                    .disabled(store.todayItems.isEmpty)
+            }
+        }
+        .padding(12)
+    }
+
+    private var summary: String {
+        let done = store.completedToday.count
+        let worked = store.data.log.filter { Calendar.current.isDateInToday($0.start) }.reduce(0) { $0 + $1.seconds }
+        return "\(done) done today · \(store.pomodorosToday) focus periods · \(shortDuration(worked)) focused"
+    }
+
+    private var footer: some View {
+        HStack {
+            Menu {
+                Picker("Focus", selection: Binding(get: { store.data.settings.workMinutes }, set: { store.setWorkMinutes($0) })) {
+                    ForEach([15, 20, 25, 30, 45, 50, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                Picker("Short break", selection: Binding(get: { store.data.settings.shortBreakMinutes }, set: { store.setShortBreak($0) })) {
+                    ForEach([3, 5, 10], id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                Picker("Long break", selection: Binding(get: { store.data.settings.longBreakMinutes }, set: { store.setLongBreak($0) })) {
+                    ForEach([10, 15, 20, 30], id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                if store.config.pal {
+                    Toggle("Bear bows at start and end of a focus period", isOn: Binding(get: { store.data.settings.palBows }, set: { store.setPalBows($0) }))
+                }
+                Divider()
+                Button("Quadrants...") { showQuadrants = true }
+                Button("Open the data folder") { AppPaths.ensureFolder(); NSWorkspace.shared.open(AppPaths.folder) }
+            } label: {
+                Label("\(store.data.settings.workMinutes)/\(store.data.settings.shortBreakMinutes) min", systemImage: "gearshape")
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            Spacer()
+            Button { store.reload() } label: { Image(systemName: "arrow.clockwise") }.help("Re-read the tasks")
+            Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        }
+        .buttonStyle(.borderless)
+        .padding(10)
+    }
+}
+
+struct TodayView: View {
+    @EnvironmentObject var store: Store
+    @Binding var tab: Int
+    @State private var showDone = false
+
+    var body: some View {
+        if store.todayItems.isEmpty && store.completedToday.isEmpty {
+            VStack(spacing: 10) {
+                Spacer()
+                Image(systemName: "sun.max").font(.largeTitle).foregroundStyle(.secondary)
+                Text("Nothing planned for today.").foregroundStyle(.secondary)
+                Button("Pick tasks from the matrix") { tab = 1 }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            List {
+                Section {
+                    ForEach(Array(store.todayItems.enumerated()), id: \.element.id) { idx, it in
+                        TaskRow(item: it, highlight: idx == 0 && store.focusing, showBoard: true)
+                            .contextMenu { TaskMenu(item: it) }
+                    }
+                    .onMove { store.moveToday(from: $0, to: $1) }
+                } header: {
+                    Text("Up next: drag to reorder, circle = done")
+                }
+                if !store.missingToday.isEmpty {
+                    Section {
+                        Button("Clear \(store.missingToday.count) task(s) done or changed elsewhere") { store.clearMissing() }
+                            .buttonStyle(.link)
+                    }
+                }
+                if !store.completedToday.isEmpty {
+                    // ticked in the last minute: stay in view for an easy undo, then fold away
+                    TimelineView(.periodic(from: .now, by: 5)) { ctx in
+                        let recent = store.completedToday.filter { ctx.date.timeIntervalSince($0.start) < 60 }
+                        let older = store.completedToday.filter { ctx.date.timeIntervalSince($0.start) >= 60 }
+                        if !recent.isEmpty {
+                            Section("Just done, click the check to undo") {
+                                ForEach(recent, id: \.start) { DoneRow(entry: $0) }
+                            }
+                        }
+                        if !older.isEmpty {
+                            Section {
+                                DisclosureGroup(isExpanded: $showDone) {
+                                    ForEach(older.reversed(), id: \.start) { DoneRow(entry: $0) }
+                                } label: {
+                                    Text("Done today (\(older.count))").foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The matrix tab: the four quadrants of config.json in a 2 x 2 grid (classic Eisenhower by default:
+/// Do, Schedule, Delegate, Delete), plus any "folded" quadrants under it.
+struct BoardsView: View {
+    @EnvironmentObject var store: Store
+    @Binding var boardID: String
+    @State private var showHidden = false
+    static let all = "*all*"
+
+    private var items: [TodoItem] {
+        boardID == Self.all || store.boards.count == 1
+            ? store.boards.flatMap { store.items[$0.id] ?? [] } : (store.items[boardID] ?? [])
+    }
+
+    var body: some View {
+        let items = self.items
+        let showBoard = boardID == Self.all && store.boards.count > 1
+        let q = store.config.quadrants
+        let folded = store.config.folded
+        let hiddenCount = items.filter { it in folded.contains { $0.id == it.quadrant } }.count
+        VStack(spacing: 6) {
+            if store.boards.count > 1 {
+                Picker("Board", selection: $boardID) {
+                    Text("All boards (\(store.boards.reduce(0) { $0 + (store.items[$1.id]?.count ?? 0) }))").tag(Self.all)
+                    Divider()
+                    ForEach(store.boards) { b in
+                        Text("\(b.id) (\(store.items[b.id]?.count ?? 0))").tag(b.id)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            if q.count == 4 {
+                Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                    GridRow {
+                        QuadrantCell(quadrant: q[0], items: items, showBoard: showBoard)
+                        QuadrantCell(quadrant: q[1], items: items, showBoard: showBoard)
+                    }
+                    GridRow {
+                        QuadrantCell(quadrant: q[2], items: items, showBoard: showBoard)
+                        QuadrantCell(quadrant: q[3], items: items, showBoard: showBoard)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            if !folded.isEmpty {
+                DisclosureGroup(isExpanded: $showHidden) {
+                    HStack(spacing: 6) {
+                        ForEach(folded) { f in QuadrantCell(quadrant: f, items: items, showBoard: showBoard) }
+                    }
+                    .frame(height: 180)
+                } label: {
+                    Text("More: \(folded.map(\.name).joined(separator: ", ")) (\(hiddenCount))")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12)
+            }
+        }
+        .padding(.bottom, 8)
+    }
+}
+
+/// One quadrant: header with its name and what feeds it, then the tasks, scrolling.
+private struct QuadrantCell: View {
+    @EnvironmentObject var store: Store
+    let quadrant: QuadrantDef
+    let items: [TodoItem]
+    let showBoard: Bool
+
+    var body: some View {
+        let group = items.filter { $0.quadrant == quadrant.id }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 4) {
+                Text(quadrant.name).font(.subheadline.weight(.semibold))
+                if let h = quadrant.hint { Text(h).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                Spacer()
+                Text("\(group.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(quadrant.swiftColor.opacity(0.18))
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(group) { it in
+                        HStack(alignment: .top, spacing: 4) {
+                            TaskRow(item: it, highlight: false, showBoard: showBoard)
+                            Button { store.toggleToday(it) } label: {
+                                Image(systemName: store.isToday(it) ? "sun.max.fill" : "sun.max")
+                                    .foregroundStyle(store.isToday(it) ? Color.orange : Color.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(store.isToday(it) ? "In Today: click to remove" : "Add to Today")
+                        }
+                        .font(.callout)
+                        .contextMenu { TaskMenu(item: it) }
+                        Divider().opacity(0.4)
+                    }
+                    if group.isEmpty {
+                        Text("Nothing here").font(.caption).foregroundStyle(.tertiary).padding(.vertical, 6)
+                    }
+                }
+                .padding(.horizontal, 6).padding(.vertical, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(quadrant.swiftColor.opacity(0.4)))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+struct TaskRow: View {
+    @EnvironmentObject var store: Store
+    let item: TodoItem
+    let highlight: Bool
+    let showBoard: Bool
+    @State private var showDetail = false
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Button { store.complete(item) } label: {
+                Image(systemName: "circle").font(.title3).foregroundStyle(store.quadrant(item.quadrant).swiftColor)
+            }
+            .buttonStyle(.borderless)
+            .help("Done: tick it off on the board")
+            RoundedRectangle(cornerRadius: 2).fill(store.quadrant(item.quadrant).swiftColor).frame(width: 4).padding(.vertical, 2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title).fontWeight(highlight ? .semibold : .regular).lineLimit(2)
+                    .underline(hovering, color: .secondary)
+                HStack(spacing: 6) {
+                    if showBoard {
+                        Text(item.board).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(store.quadrant(item.quadrant).swiftColor.opacity(0.15), in: Capsule())
+                    }
+                    if let w = item.when { Text(w).font(.caption2).foregroundStyle(.secondary) }
+                    if item.inFlight { Text("in flight").font(.caption2).foregroundStyle(.blue) }
+                    let s = store.secondsToday(item.id)
+                    if s > 0 { Text("\(shortDuration(s)) today").font(.caption2).foregroundStyle(.secondary) }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { showDetail = true }
+            .onHover { hovering = $0 }
+            .popover(isPresented: $showDetail, arrowEdge: .trailing) {
+                TaskDetail(item: item).environmentObject(store)
+            }
+            Spacer(minLength: 0)
+        }
+        .help("Click for all details")
+        .padding(.vertical, 2)
+    }
+}
+
+/// Everything about one task, shown when it is clicked. Local tasks can be edited here.
+struct TaskDetail: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let item: TodoItem
+    @State private var showRaw = false
+    @State private var editing = false
+    @State private var text = ""
+    @State private var notesText = ""
+
+    private var isLocal: Bool { item.localID != nil }
+
+    /// The (...) notes on a markdown line, such as "added 29 Nov 2026", in order.
+    private var lineNotes: [String] {
+        guard !isLocal else { return [] }
+        let re = try! NSRegularExpression(pattern: #"\(([^()]*)\)"#)
+        let r = item.raw
+        return re.matches(in: r, range: NSRange(r.startIndex..., in: r)).compactMap {
+            Range($0.range(at: 1), in: r).map { String(r[$0]).trimmingCharacters(in: .whitespaces) }
+        }.filter { !$0.isEmpty }
+    }
+
+    private var board: Board? { store.boards.first { $0.id == item.board } }
+
+    var body: some View {
+        let q = store.quadrant(item.quadrant)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Chip(text: q.name, color: q.swiftColor)
+                if store.boards.count > 1 { Chip(text: item.board, color: .secondary) }
+                if item.bucket != .unsorted { Chip(text: "#" + item.bucket.rawValue, color: .secondary) }
+                if item.inFlight { Chip(text: "in flight", color: .blue) }
+                if store.isToday(item) { Chip(text: "in Today", color: .orange) }
+                Spacer()
+            }
+            if let w = item.when {
+                Label(w, systemImage: "calendar").font(.callout)
+            }
+            if editing {
+                TextField("Task", text: $text, axis: .vertical).lineLimit(1...4)
+                TextField("Notes", text: $notesText, axis: .vertical).lineLimit(2...8).font(.callout)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { editing = false }
+                    Button("Save") { store.edit(item, text: text, notes: notesText); editing = false; dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                }
+                .controlSize(.small)
+            } else {
+                Text(item.detail)
+                    .font(.body)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let n = item.notes, !n.isEmpty {
+                    Text(n).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !lineNotes.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(lineNotes, id: \.self) { n in
+                        Label(n, systemImage: "note.text").font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            if let c = item.created {
+                Label("Added " + c.formatted(date: .abbreviated, time: .shortened), systemImage: "plus.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            let secs = store.secondsToday(item.id)
+            if secs > 0 {
+                Label("\(shortDuration(secs)) focused today", systemImage: "timer").font(.caption).foregroundStyle(.secondary)
+            }
+            if !isLocal {
+                DisclosureGroup("Line in the board file", isExpanded: $showRaw) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.raw).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let b = board {
+                            Text(b.path.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+                                 + (b.section.map { " (section \($0))" } ?? ""))
+                                .font(.caption2).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
+                    .padding(.top, 4)
+                }
+                .font(.caption)
+            }
+            Divider()
+            HStack {
+                Button(store.isToday(item) ? "Remove from Today" : "Add to Today") { store.toggleToday(item) }
+                Button("Done") { store.complete(item); dismiss() }
+                if store.canMove {
+                    Menu("Move to") {
+                        ForEach(store.config.quadrants.filter { $0.id != item.quadrant }) { q in
+                            Button(q.name) { store.move(item, to: q.id); dismiss() }
+                        }
+                    }
+                    .fixedSize()
+                }
+                Spacer()
+                if isLocal && !editing {
+                    Button("Edit") { text = item.raw; notesText = item.notes ?? ""; editing = true }
+                } else if let b = board, !isLocal {
+                    Button("Open board file") { NSWorkspace.shared.open(b.path) }
+                }
+            }
+            .controlSize(.small)
+        }
+        .padding(14)
+        .frame(width: 380)
+    }
+}
+
+/// Right-click menu of a task, the same in Today and the matrix.
+struct TaskMenu: View {
+    @EnvironmentObject var store: Store
+    let item: TodoItem
+    var body: some View {
+        Button("Done") { store.complete(item) }
+        Button(store.isToday(item) ? "Remove from Today" : "Add to Today") { store.toggleToday(item) }
+        if store.canMove {
+            Menu("Move to") {
+                ForEach(store.config.quadrants.filter { $0.id != item.quadrant }) { q in
+                    Button(q.name) { store.move(item, to: q.id) }
+                }
+            }
+        }
+    }
+}
+
+private struct Chip: View {
+    let text: String
+    let color: Color
+    var body: some View {
+        Text(text).font(.caption2.weight(.medium))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(color.opacity(0.15), in: Capsule())
+    }
+}
+
+struct DoneRow: View {
+    @EnvironmentObject var store: Store
+    let entry: Sidecar.Entry
+
+    var body: some View {
+        HStack {
+            Button { store.uncomplete(entry) } label: {
+                Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.green)
+            }
+            .buttonStyle(.borderless)
+            .help("Undo: mark it open again on the board")
+            Text(entry.title).strikethrough().foregroundStyle(.secondary).lineLimit(1)
+            Spacer()
+            if entry.seconds > 0 { Text(shortDuration(entry.seconds)).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+}
+
+/// One line to add a task: text, quadrant and (with several boards) board. Return adds it; in the
+/// Today tab it also goes into Today.
+struct AddBar: View {
+    @EnvironmentObject var store: Store
+    let boardID: String
+    let toToday: Bool
+    @State private var text = ""
+    @State private var board = ""
+    @State private var quadrant = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Image(systemName: "plus.circle.fill").foregroundStyle(.tint)
+                TextField(toToday ? "Add a task to Today" : "Add a task", text: $text)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .onSubmit(add)
+            }
+            if focused || !text.isEmpty {
+                HStack {
+                    if store.boards.count > 1 {
+                        Picker("Board", selection: $board) {
+                            ForEach(store.boards) { Text($0.id).tag($0.id) }
+                        }
+                        .fixedSize()
+                    }
+                    Picker("Quadrant", selection: $quadrant) {
+                        ForEach(store.config.quadrants) { Text($0.name).tag($0.id) }
+                    }
+                    .fixedSize()
+                    Spacer()
+                    Button("Add", action: add).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                .controlSize(.small)
+                .labelsHidden()
+            }
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 12).padding(.bottom, 8)
+        .onAppear {
+            if board.isEmpty { board = realBoard(boardID) }
+            if quadrant.isEmpty { quadrant = store.config.quadrants.first?.id ?? "" }
+        }
+        .onChange(of: boardID) { _, new in if new != BoardsView.all { board = new } }
+    }
+
+    /// "All boards" is a view, not a board: new tasks then go to the first board.
+    private func realBoard(_ id: String) -> String {
+        id == BoardsView.all ? (store.boards.first?.id ?? "") : id
+    }
+
+    private func add() {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        let q = quadrant.isEmpty ? (store.config.quadrants.first?.id ?? "") : quadrant
+        store.add(text: t, quadrant: q, boardID: board.isEmpty ? realBoard(boardID) : board, toToday: toToday)
+        text = ""
+    }
+}
+
+/// Rename and recolour the quadrants; saved to config.json.
+struct QuadrantSettings: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @State private var defs: [QuadrantDef] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Quadrants").font(.headline)
+            Text("Top left, top right, bottom left, bottom right. Names and colours only; tasks keep their quadrant.")
+                .font(.caption).foregroundStyle(.secondary)
+            ForEach($defs) { $d in
+                HStack {
+                    Circle().fill(d.swiftColor).frame(width: 12, height: 12)
+                    TextField("Name", text: $d.name).frame(width: 160)
+                    Picker("", selection: $d.color) {
+                        ForEach(QuadrantDef.palette, id: \.0) { Text($0.0).tag($0.0) }
+                    }
+                    .labelsHidden().fixedSize()
+                    TextField("Hint", text: Binding(get: { d.hint ?? "" }, set: { d.hint = $0.isEmpty ? nil : $0 }))
+                        .frame(width: 150)
+                }
+            }
+            HStack {
+                Button("Classic Eisenhower") {
+                    for i in 0..<min(4, defs.count) {
+                        let c = QuadrantDef.classic[i]
+                        defs[i].name = c.name; defs[i].color = c.color; defs[i].hint = c.hint
+                    }
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }
+                Button("Save") {
+                    for d in defs { store.updateQuadrant(d) }
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
+        .frame(width: 520)
+        .onAppear { defs = store.config.quadrants + store.config.folded }
+    }
+}

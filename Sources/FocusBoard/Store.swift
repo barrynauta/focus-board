@@ -1,0 +1,396 @@
+import AppKit
+import Foundation
+
+/// The app's own data: Today, focus time, ticked tasks for undo, settings. In data.json in the app
+/// folder, or the file config.json names ("dataFile"). Markdown board lines are never changed
+/// except when a task is ticked off or added.
+struct Sidecar: Codable {
+    struct Entry: Codable {
+        var key: String       // TodoItem.id
+        var title: String
+        var start: Date
+        var seconds: Int
+        var board: String? = nil     // for undo
+        var raw: String? = nil       // the line before ticking
+        var doneRaw: String? = nil   // the line as written when ticking
+    }
+    struct Settings: Codable {
+        var workMinutes = 25
+        var shortBreakMinutes = 5
+        var longBreakMinutes = 15
+        var longBreakEvery = 4
+        var palBows = true
+
+        init() {}
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let d = Settings()
+            workMinutes = try c.decodeIfPresent(Int.self, forKey: .workMinutes) ?? d.workMinutes
+            shortBreakMinutes = try c.decodeIfPresent(Int.self, forKey: .shortBreakMinutes) ?? d.shortBreakMinutes
+            longBreakMinutes = try c.decodeIfPresent(Int.self, forKey: .longBreakMinutes) ?? d.longBreakMinutes
+            longBreakEvery = try c.decodeIfPresent(Int.self, forKey: .longBreakEvery) ?? d.longBreakEvery
+            palBows = try c.decodeIfPresent(Bool.self, forKey: .palBows) ?? d.palBows
+        }
+    }
+    var today: [String] = []          // TodoItem ids, in order
+    var log: [Entry] = []             // focused work time per task
+    var completed: [Entry] = []       // tasks ticked off from the app
+    var pomodoros: [Date] = []        // end time of each full focus period
+    var settings = Settings()
+
+    init() {}
+    // tolerant decoding: a field added later must not wipe the file
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        today = try c.decodeIfPresent([String].self, forKey: .today) ?? []
+        log = try c.decodeIfPresent([Entry].self, forKey: .log) ?? []
+        completed = try c.decodeIfPresent([Entry].self, forKey: .completed) ?? []
+        pomodoros = try c.decodeIfPresent([Date].self, forKey: .pomodoros) ?? []
+        settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
+    }
+}
+
+enum Phase: Equatable {
+    case work, shortBreak, longBreak
+    var label: String { self == .work ? "Focus" : self == .shortBreak ? "Short break" : "Long break" }
+}
+
+@MainActor
+final class Store: ObservableObject {
+    static let shared = Store()
+
+    @Published private(set) var config = AppConfig.load()
+    private(set) var source: TaskSource = LocalSource(url: AppPaths.tasks, fallbackQuadrant: "delete")
+    var sidecarURL: URL {
+        ProcessInfo.processInfo.environment["FOCUSBOARD_SIDECAR"].map(expand) ?? config.dataURL
+    }
+
+    @Published private(set) var boards: [Board] = []
+    @Published private(set) var items: [String: [TodoItem]] = [:]   // board id -> open items
+    @Published var data = Sidecar()
+    @Published var error: String?
+
+    // focus session
+    @Published private(set) var focusing = false
+    @Published private(set) var running = false
+    @Published private(set) var phase: Phase = .work
+    @Published private(set) var remaining = 0
+    @Published private(set) var pomodorosToday = 0
+    @Published private(set) var waitingForNext = false   // a phase ended; user starts the next one
+
+    private var ticker: Timer?
+    private var refresher: Timer?
+    private var workStartedAt: Date?
+    private var pomodorosInCycle = 0
+
+    // MARK: lifecycle
+
+    func start() {
+        configure()
+        load()
+        reload()
+        refresher = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
+            MainActor.assumeIsolated { Store.shared.reload() }
+        }
+    }
+
+    private func configure() {
+        let fallback = config.folded.last?.id ?? config.quadrants.last?.id ?? "delete"
+        if config.usesMarkdown, let md = config.markdown {
+            source = MarkdownSource(config: md, fallbackQuadrant: fallback)
+        } else {
+            source = LocalSource(url: AppPaths.tasks, fallbackQuadrant: fallback)
+        }
+    }
+
+    func reload() {
+        boards = source.loadBoards()
+        var all: [String: [TodoItem]] = [:]
+        for b in boards { all[b.id] = source.items(of: b) }
+        items = all
+        pomodorosToday = countPomodorosToday()
+    }
+
+    private func load() {
+        if let d = try? Data(contentsOf: sidecarURL) {
+            let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
+            do { data = try dec.decode(Sidecar.self, from: d) } catch {
+                // keep a copy instead of overwriting it with empty data on the next save
+                try? d.write(to: sidecarURL.appendingPathExtension("unreadable"))
+                self.error = "Could not read the app data file; a copy was kept next to it with .unreadable added"
+            }
+        }
+    }
+
+    private func save() {
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        // keep 90 days of history
+        let cutoff = Date().addingTimeInterval(-90 * 86400)
+        data.log.removeAll { $0.start < cutoff }
+        data.completed.removeAll { $0.start < cutoff }
+        data.pomodoros.removeAll { $0 < cutoff }
+        AppPaths.ensureFolder()
+        if let d = try? enc.encode(data) { try? d.write(to: sidecarURL, options: .atomic) }
+    }
+
+    // MARK: lookups
+
+    func item(_ key: String) -> TodoItem? {
+        let board = String(key.prefix { $0 != "|" })
+        return items[board]?.first { $0.id == key }
+    }
+
+    func board(_ id: String) -> Board? { boards.first { $0.id == id } }
+
+    var todayItems: [TodoItem] { data.today.compactMap(item) }
+    /// Today entries whose line is gone: ticked off or edited elsewhere.
+    var missingToday: [String] { data.today.filter { item($0) == nil } }
+
+    func isToday(_ it: TodoItem) -> Bool { data.today.contains(it.id) }
+
+    func secondsToday(_ key: String) -> Int {
+        let cal = Calendar.current
+        return data.log.filter { $0.key == key && cal.isDateInToday($0.start) }.reduce(0) { $0 + $1.seconds }
+            + (focusing && phase == .work && current?.id == key ? liveWorkSeconds : 0)
+    }
+
+    var completedToday: [Sidecar.Entry] { data.completed.filter { Calendar.current.isDateInToday($0.start) } }
+
+    private var liveWorkSeconds: Int { workStartedAt.map { Int(Date().timeIntervalSince($0)) } ?? 0 }
+
+    private func countPomodorosToday() -> Int {
+        data.pomodoros.filter { Calendar.current.isDateInToday($0) }.count
+    }
+
+    // MARK: today list
+
+    func toggleToday(_ it: TodoItem) {
+        if let i = data.today.firstIndex(of: it.id) { data.today.remove(at: i) } else { data.today.append(it.id) }
+        save()
+    }
+
+    func removeFromToday(_ key: String) {
+        data.today.removeAll { $0 == key }
+        save()
+    }
+
+    func moveToday(from: IndexSet, to: Int) {
+        // the list view shows only the live items; map back onto data.today
+        var live = todayItems.map(\.id)
+        live.move(fromOffsets: from, toOffset: to)
+        data.today = live + missingToday
+        save()
+    }
+
+    func clearMissing() {
+        data.today = todayItems.map(\.id)
+        save()
+    }
+
+    func complete(_ it: TodoItem) {
+        guard let b = board(it.board) else { return }
+        do {
+            let done = try source.complete(it, in: b)
+            data.completed.append(.init(key: it.id, title: it.title, start: Date(), seconds: secondsToday(it.id),
+                                        board: it.board, raw: it.raw, doneRaw: done))
+            data.today.removeAll { $0 == it.id }
+            save()
+            NSSound(named: "Glass")?.play()
+        } catch {
+            self.error = error.localizedDescription
+        }
+        reload()
+    }
+
+    /// Add a new task to a board in a quadrant, optionally straight into Today.
+    func add(text: String, quadrant: String, boardID: String, toToday: Bool) {
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, let b = board(boardID) else { return }
+        do {
+            let id = try source.add(text: text, quadrant: quadrant, to: b)
+            reload()
+            if toToday, !id.isEmpty, !data.today.contains(id) {
+                data.today.append(id)
+                save()
+            }
+        } catch {
+            self.error = "Could not add: " + error.localizedDescription
+        }
+    }
+
+    /// Untick a task ticked from the app: restore it, put it back on top of Today.
+    func uncomplete(_ e: Sidecar.Entry) {
+        let boardID = e.board ?? String(e.key.prefix { $0 != "|" })
+        guard let b = board(boardID) else { return }
+        do {
+            try source.uncomplete(e, in: b)
+            data.completed.removeAll { $0.start == e.start && $0.key == e.key }
+            data.today.removeAll { $0 == e.key }
+            data.today.insert(e.key, at: 0)
+            save()
+        } catch {
+            self.error = "Could not undo: the task changed since. " + error.localizedDescription
+        }
+        reload()
+    }
+
+    // MARK: focus mode
+
+    var current: TodoItem? { todayItems.first }
+
+    func startFocus() {
+        guard current != nil else { return }
+        focusing = true
+        beginPhase(.work)
+        FocusPanel.shared.show()
+    }
+
+    func stopFocus() {
+        logWork()
+        ticker?.invalidate(); ticker = nil
+        focusing = false; running = false; waitingForNext = false
+        FocusPanel.shared.hide()
+        save()
+    }
+
+    func togglePause() {
+        if waitingForNext { nextPhase(); return }
+        if running {
+            logWork()
+            running = false
+            ticker?.invalidate(); ticker = nil
+        } else {
+            running = true
+            if phase == .work { workStartedAt = Date() }
+            startTicker()
+        }
+        save()
+    }
+
+    /// Done with the current task: tick it off, the timer keeps going on the next one.
+    func doneCurrent() {
+        guard let it = current else { return }
+        logWork()
+        complete(it)
+        if running && phase == .work { workStartedAt = Date() }
+        if current == nil { stopFocus() }
+    }
+
+    /// Put the current task at the end of Today and go on with the next.
+    func skipCurrent() {
+        guard let it = current, data.today.count > 1 else { return }
+        logWork()
+        data.today.removeAll { $0 == it.id }
+        data.today.append(it.id)
+        if running && phase == .work { workStartedAt = Date() }
+        save()
+    }
+
+    private func beginPhase(_ p: Phase) {
+        phase = p
+        let s = data.settings
+        remaining = 60 * (p == .work ? s.workMinutes : p == .shortBreak ? s.shortBreakMinutes : s.longBreakMinutes)
+        waitingForNext = false
+        running = true
+        workStartedAt = p == .work ? Date() : nil
+        startTicker()
+        if p == .work && palOn {
+            PalPresenter.shared.show(line: PalModel.startLines.randomElement()!)
+        }
+    }
+
+    private func nextPhase() {
+        if phase == .work {
+            pomodorosInCycle += 1
+            beginPhase(pomodorosInCycle % max(1, data.settings.longBreakEvery) == 0 ? .longBreak : .shortBreak)
+        } else {
+            beginPhase(.work)
+        }
+    }
+
+    private func startTicker() {
+        ticker?.invalidate()
+        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated { Store.shared.tick() }
+        }
+    }
+
+    private func tick() {
+        guard running else { return }
+        remaining -= 1
+        if remaining <= 0 {
+            remaining = 0
+            ticker?.invalidate(); ticker = nil
+            running = false
+            if phase == .work {
+                logWork(); data.pomodoros.append(Date())
+                if palOn { PalPresenter.shared.show(line: PalModel.endLines.randomElement()!) }
+            }
+            waitingForNext = true
+            NSSound(named: phase == .work ? "Hero" : "Glass")?.play()
+            FocusPanel.shared.show()
+            save()
+            pomodorosToday = countPomodorosToday()
+        }
+    }
+
+    private func logWork() {
+        guard phase == .work, let start = workStartedAt, let it = current else { workStartedAt = nil; return }
+        let secs = Int(Date().timeIntervalSince(start))
+        workStartedAt = nil
+        guard secs >= 5 else { return }
+        data.log.append(.init(key: it.id, title: it.title, start: start, seconds: secs))
+    }
+
+    // MARK: quadrants and tasks
+
+    var canMove: Bool { source.canMove }
+    var canEdit: Bool { source is LocalSource }
+
+    func quadrant(_ id: String) -> QuadrantDef {
+        config.allQuadrants.first { $0.id == id } ?? QuadrantDef(id: id, name: id, color: "gray")
+    }
+
+    func move(_ it: TodoItem, to quadrant: String) {
+        guard let b = board(it.board) else { return }
+        do { try source.move(it, to: quadrant, in: b) } catch { self.error = error.localizedDescription }
+        reload()
+    }
+
+    /// Change the text or notes of a local task. Today and focus time follow the task (the id stays).
+    func edit(_ it: TodoItem, text: String, notes: String?) {
+        guard let local = source as? LocalSource, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        do { try local.edit(it, text: text, notes: notes) } catch { self.error = error.localizedDescription }
+        reload()
+    }
+
+    /// Rename or recolour a quadrant; written to config.json.
+    func updateQuadrant(_ q: QuadrantDef) {
+        if let i = config.quadrants.firstIndex(where: { $0.id == q.id }) { config.quadrants[i] = q }
+        else if let i = config.folded.firstIndex(where: { $0.id == q.id }) { config.folded[i] = q }
+        config.save()
+    }
+
+    func resetQuadrants() {
+        config.quadrants = QuadrantDef.classic
+        config.save()
+    }
+
+    private var palOn: Bool { config.pal && data.settings.palBows }
+
+    // MARK: settings
+
+    func setPalBows(_ on: Bool) { data.settings.palBows = on; save() }
+    func setWorkMinutes(_ m: Int) { data.settings.workMinutes = m; save() }
+    func setShortBreak(_ m: Int) { data.settings.shortBreakMinutes = m; save() }
+    func setLongBreak(_ m: Int) { data.settings.longBreakMinutes = m; save() }
+}
+
+func clock(_ seconds: Int) -> String {
+    String(format: "%d:%02d", seconds / 60, seconds % 60)
+}
+
+func shortDuration(_ seconds: Int) -> String {
+    let m = seconds / 60
+    return m < 60 ? "\(m)m" : "\(m / 60)h \(m % 60)m"
+}
