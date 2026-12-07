@@ -29,14 +29,14 @@ final class PalModel: ObservableObject {
 
     init(line: String) { self.line = line }
 
-    /// The whole visit, about 8.5 seconds. Returns early when the task is cancelled.
+    /// The whole visit, about 9 seconds. Returns early when the task is cancelled.
     func play() async {
         withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { visible = true }
         guard await pause(0.8) else { return }
-        withAnimation(.easeInOut(duration: 0.7)) { bow = 32 }
-        guard await pause(1.3) else { return }
-        withAnimation(.easeInOut(duration: 0.6)) { bow = 0 }
-        guard await pause(0.6) else { return }
+        withAnimation(.easeInOut(duration: 1.0)) { bow = 32 }
+        guard await pause(1.6) else { return }
+        withAnimation(.easeInOut(duration: 0.9)) { bow = 0 }
+        guard await pause(0.9) else { return }
         withAnimation(.spring(response: 0.45, dampingFraction: 0.45)) { tall = 1.04; bubble = true }
         guard await pause(4.4) else { return }
         await leave()
