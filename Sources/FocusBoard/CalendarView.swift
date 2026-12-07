@@ -18,6 +18,8 @@ final class CalendarModel: ObservableObject {
         didSet { UserDefaults.standard.set(Array(hidden), forKey: "hiddenCalendars"); reload() }
     }
     let upcomingDays = 7
+    /// Set by showDemo (screenshots): fixed events and a fixed "now"; the real calendars are not read.
+    @Published private(set) var demoNow: Date?
 
     private let store = EKEventStore()
     private var observer: NSObjectProtocol?
@@ -33,6 +35,7 @@ final class CalendarModel: ObservableObject {
     }
 
     func start() {
+        guard demoNow == nil else { return }
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess:
             access = .granted
@@ -50,7 +53,7 @@ final class CalendarModel: ObservableObject {
     }
 
     func reload() {
-        guard access == .granted else { return }
+        guard access == .granted, demoNow == nil else { return }
         calendars = store.calendars(for: .event).sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         let shown = calendars.filter { !hidden.contains($0.calendarIdentifier) }
         guard !shown.isEmpty else { today = []; upcoming = []; return }
@@ -70,6 +73,35 @@ final class CalendarModel: ObservableObject {
             if !evs.isEmpty { days.append((ds, evs)) }
         }
         upcoming = days.map { (day: $0.0, events: $0.1) }
+    }
+
+    /// Made-up calendars and events, for screenshots. Nothing is saved to Calendar.
+    func showDemo(now: Date, events: [(calendar: String, color: NSColor, title: String, start: Date, end: Date, allDay: Bool, location: String?)]) {
+        var cals: [String: EKCalendar] = [:]
+        func cal(_ name: String, _ color: NSColor) -> EKCalendar {
+            if let c = cals[name] { return c }
+            let c = EKCalendar(for: .event, eventStore: store)
+            c.title = name; c.cgColor = color.cgColor
+            cals[name] = c
+            return c
+        }
+        let all: [EKEvent] = events.map { d in
+            let e = EKEvent(eventStore: store)
+            e.title = d.title; e.startDate = d.start; e.endDate = d.end; e.isAllDay = d.allDay
+            e.location = d.location; e.calendar = cal(d.calendar, d.color)
+            return e
+        }.sorted { ($0.isAllDay ? 0 : 1, $0.startDate) < ($1.isAllDay ? 0 : 1, $1.startDate) }
+        demoNow = now
+        access = .granted
+        calendars = Array(cals.values)
+        let c = Calendar.current
+        let start = c.startOfDay(for: now), tomorrow = c.date(byAdding: .day, value: 1, to: start)!
+        today = all.filter { $0.startDate < tomorrow && $0.endDate > start }
+        upcoming = (1...upcomingDays).compactMap { d in
+            let ds = c.date(byAdding: .day, value: d, to: start)!, de = c.date(byAdding: .day, value: 1, to: ds)!
+            let evs = all.filter { $0.startDate < de && $0.endDate > ds }
+            return evs.isEmpty ? nil : (day: ds, events: evs)
+        }
     }
 
     func toggle(_ c: EKCalendar) {
@@ -101,7 +133,7 @@ struct CalendarTab: View {
                     }
                     .padding(.horizontal, 12)
                     HStack(alignment: .top, spacing: 6) {
-                        TodayColumn(events: model.today)
+                        TodayColumn(events: model.today, fixedNow: model.demoNow)
                         UpcomingColumn(days: model.upcoming, count: model.upcomingDays)
                     }
                     .padding(.horizontal, 12)
@@ -156,10 +188,12 @@ private struct ColumnBox<Content: View>: View {
 
 private struct TodayColumn: View {
     let events: [EKEvent]
+    var fixedNow: Date? = nil
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { ctx in
-            ColumnBox(title: "Today", subtitle: dayTitle(Date()), color: .accentColor) {
+        TimelineView(.periodic(from: .now, by: 60)) { tl in
+            let ctx = (date: fixedNow ?? tl.date, ())
+            ColumnBox(title: "Today", subtitle: dayTitle(ctx.date), color: .accentColor) {
                 if events.isEmpty {
                     Text("Nothing in the calendar today").font(.caption).foregroundStyle(.tertiary).padding(.vertical, 6)
                 }

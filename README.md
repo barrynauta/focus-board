@@ -2,10 +2,23 @@
 
 A macOS menu-bar app to work through the day one task at a time: an Eisenhower matrix for your tasks, a Today list with a Pomodoro timer, and your calendar next to it.
 
+<img src="docs/matrix.png" width="680" alt="The matrix: Do, Schedule, Delegate and Delete, with tasks in each quadrant">
+
 - **Matrix**: four quadrants, classic Eisenhower by default (Do, Schedule, Delegate, Delete). Rename and recolour them under the gear menu, *Quadrants...*. Add a task with the bar at the top, move it with a right-click, click it for the details (edit the text and notes there).
-- **Today**: pick tasks into a Today list with the sun button, drag to reorder, tick them off with the circle. Ticked off by mistake? Click the check under *Just done* to undo.
+- **Today**: pick tasks into a Today list with the sun button, drag to reorder, tick them off with the circle. Ticked off by mistake? Open *Done today* and click the check to undo.
 - **Focus mode**: a small always-on-top panel with the first Today task and a Pomodoro timer (25/5, a long break of 15 after 4; adjustable). Pause, *Done*, *Later* (to the end of Today), stop. A sound marks the end of a focus period or break.
 - **Calendar**: two columns side by side, *Today* (all-day events first, a red now-line, past events dimmed) and *Upcoming* (the next 7 days). Read only, from macOS Calendar, so every account you added there (iCloud, Google, Exchange). Hide calendars in the tab's *Calendars* menu; click an event for its details. macOS asks for calendar access the first time you open the tab.
+
+<p>
+<img src="docs/today.png" width="440" alt="Today: four tasks picked from the matrix, with focus time per task">
+<img src="docs/detail.png" width="380" alt="Details of a task: quadrant, notes, focus time, and buttons to move or edit it">
+</p>
+<p>
+<img src="docs/focus.png" width="340" alt="Focus mode: the current task with a 25-minute timer">
+</p>
+<img src="docs/calendar.png" width="680" alt="Calendar: today's events with a now-line next to the coming seven days">
+
+(All tasks and events in these pictures are made up.)
 
 Everything stays on your Mac, in `~/Library/Application Support/FocusBoard/`:
 
@@ -74,8 +87,8 @@ List the files in a JSON file:
 
     .build/release/FocusBoard --dump [--all]          # what the app reads, with the quadrant of each task
     .build/release/FocusBoard --addtest tasks "Text"  # add a task to Today
-    .build/release/FocusBoard --matrixpng out.png     # render the matrix and one detail popover to PNGs
     FOCUSBOARD_HOME=/tmp/fb .build/release/FocusBoard --dump   # use another data folder
+    ./make_screenshots.sh                              # redo the pictures in docs/ from made-up tasks and events
 
 ## Licence
 

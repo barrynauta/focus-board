@@ -6,6 +6,8 @@ struct MainView: View {
     @State private var boardID = BoardsView.all
     @State private var showQuadrants = false
 
+    init(initialTab: Int = 0) { _tab = State(initialValue: initialTab) }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -282,7 +284,9 @@ struct TaskRow: View {
                     .underline(hovering, color: .secondary)
                 HStack(spacing: 6) {
                     if showBoard {
-                        Text(item.board).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
+                        // with one board its name says nothing: show the quadrant instead
+                        Text(store.boards.count > 1 ? item.board : store.quadrant(item.quadrant).name)
+                            .font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
                             .background(store.quadrant(item.quadrant).swiftColor.opacity(0.15), in: Capsule())
                     }
                     if let w = item.when { Text(w).font(.caption2).foregroundStyle(.secondary) }

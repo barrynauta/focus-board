@@ -57,36 +57,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             exit(0)
         }
-        if let i = args.firstIndex(of: "--matrixpng"), i + 1 < args.count {
-            // --matrixpng <file.png>: render the Boards tab (Eisenhower matrix, all boards) to a PNG, for checking the layout
-            MainActor.assumeIsolated {
-                let store = Store()
-                store.start()
-                let view = BoardsView(boardID: .constant(BoardsView.all))
-                    .environmentObject(store)
-                    .frame(width: 680, height: 600)
-                    .background(Color(nsColor: .windowBackgroundColor))
-                let r = ImageRenderer(content: view)
-                r.scale = 2
-                if let img = r.nsImage, let tiff = img.tiffRepresentation,
-                   let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
-                    try? png.write(to: URL(fileURLWithPath: args[i + 1]))
-                    print("wrote \(args[i + 1])")
-                }
-                // and the detail popover of the first Schedule item, next to it
-                if let it = store.boards.flatMap({ store.items[$0.id] ?? [] }).first(where: { $0.quadrant == store.config.quadrants[1].id }) {
-                    let d = ImageRenderer(content: TaskDetail(item: it).environmentObject(store)
-                        .background(Color(nsColor: .windowBackgroundColor)))
-                    d.scale = 2
-                    let out = args[i + 1].replacingOccurrences(of: ".png", with: "-detail.png")
-                    if let img = d.nsImage, let tiff = img.tiffRepresentation,
-                       let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
-                        try? png.write(to: URL(fileURLWithPath: out))
-                        print("wrote \(out)")
-                    }
-                }
-            }
-            exit(0)
+        if let i = args.firstIndex(of: "--screenshots"), i + 1 < args.count {
+            NSApp.setActivationPolicy(.accessory)
+            let out = URL(fileURLWithPath: args[i + 1])
+            Task { @MainActor in await Screenshots.run(to: out); exit(0) }
+            return
         }
         if args.contains("--paltest") {
             NSApp.setActivationPolicy(.accessory)
