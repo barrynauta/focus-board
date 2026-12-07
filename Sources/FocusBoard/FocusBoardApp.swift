@@ -93,6 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             exit(0)
         }
         NSApp.setActivationPolicy(.accessory)
-        MainActor.assumeIsolated { Store.shared.start() }
+        MainActor.assumeIsolated {
+            Store.shared.start()
+            Plugins.shared.start(Store.shared.config.plugins)
+        }
     }
 }

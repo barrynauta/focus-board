@@ -18,6 +18,18 @@ enum Screenshots {
         seedTasks(store)
         seedCalendar()
 
+        // the daily-image plugin from the repo, so the Today picture shows a plugin card (needs the network)
+        let plugin = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../plugins/daily-image.sh").standardizedFileURL
+        if FileManager.default.fileExists(atPath: plugin.path) {
+            try? FileManager.default.createDirectory(at: AppPaths.plugins, withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: plugin, to: AppPaths.plugins.appendingPathComponent("daily-image.sh"))
+            Plugins.shared.start([.init(name: "daily-image")])
+            for _ in 0..<150 where Plugins.shared.cards["daily-image"] == nil && Plugins.shared.errors["daily-image"] == nil {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+
         await shoot(windowed(MainView(initialTab: 1)), "matrix", to: out)
         await shoot(windowed(MainView(initialTab: 0)), "today", to: out)
         await shoot(windowed(MainView(initialTab: 2)), "calendar", to: out)

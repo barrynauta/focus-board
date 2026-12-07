@@ -17,6 +17,7 @@ struct MainView: View {
                 Text("Calendar").tag(2)
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.bottom, 8)
+            if tab == 0 { PluginCards(place: "today") }
             if tab != 2 { AddBar(boardID: boardID, toToday: tab == 0) }
             if let e = store.error {
                 HStack {

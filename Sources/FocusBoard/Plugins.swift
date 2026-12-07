@@ -1,0 +1,214 @@
+import AppKit
+import SwiftUI
+
+/// Plugins: small programs in the plugins folder (~/Library/Application Support/FocusBoard/plugins) that
+/// Focus Board runs now and then and shows as a card. Only the ones listed under "plugins" in config.json
+/// run, so dropping a file in the folder does nothing by itself.
+///
+/// A plugin is any executable (a shell or Python script, a binary). It prints one JSON object:
+///
+///     {"title": "...", "subtitle": "...", "text": "...", "image": "/a/local/file.jpg", "link": "https://..."}
+///
+/// Every field is optional; printing nothing hides the card. The image is a local file: a plugin that shows a
+/// picture from the web downloads it into its cache folder first. It gets FOCUSBOARD_CACHE (a folder of its own
+/// to keep downloads in) and FOCUSBOARD_OPTION_<NAME> for each entry of "options". A plugin that is not in
+/// the folder yet and has a "url" is downloaded from there once. A plugin is a program that runs as you:
+/// only list ones you trust.
+@MainActor
+final class Plugins: ObservableObject {
+    static let shared = Plugins()
+
+    struct Card: Decodable, Equatable {
+        var title: String?
+        var subtitle: String?
+        var text: String?
+        var image: String?
+        var link: String?
+    }
+
+    @Published private(set) var cards: [String: Card] = [:]
+    @Published private(set) var errors: [String: String] = [:]
+    private(set) var config: [AppConfig.PluginConfig] = []
+    private var timers: [Timer] = []
+    private var running: Set<String> = []
+
+    func start(_ list: [AppConfig.PluginConfig]) {
+        timers.forEach { $0.invalidate() }
+        timers = []
+        config = list
+        for p in list {
+            run(p)
+            let every = max(1, p.everyMinutes ?? 60) * 60
+            timers.append(Timer.scheduledTimer(withTimeInterval: every, repeats: true) { _ in
+                MainActor.assumeIsolated { Plugins.shared.run(p) }
+            })
+        }
+    }
+
+    func cards(for place: String) -> [(name: String, card: Card)] {
+        config.filter { ($0.place ?? "today") == place && !hiddenToday($0.name) }
+            .compactMap { p in cards[p.name].map { (p.name, $0) } }
+    }
+
+    func refresh(_ name: String) { if let p = config.first(where: { $0.name == name }) { run(p, force: true) } }
+
+    /// Hide a card until tomorrow (it comes back by itself).
+    func hideToday(_ name: String) {
+        UserDefaults.standard.set(Self.today, forKey: "plugin.hidden.\(name)")
+        objectWillChange.send()
+    }
+    private func hiddenToday(_ name: String) -> Bool {
+        UserDefaults.standard.string(forKey: "plugin.hidden.\(name)") == Self.today
+    }
+    private static var today: String { ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate]) }
+
+    func run(_ p: AppConfig.PluginConfig, force: Bool = false) {
+        guard !running.contains(p.name) else { return }
+        running.insert(p.name)
+        Task.detached {
+            let result = await Self.execute(p, force: force)
+            await MainActor.run {
+                let me = Plugins.shared
+                me.running.remove(p.name)
+                switch result {
+                case .success(let card): me.cards[p.name] = card; me.errors[p.name] = nil
+                case .failure(let e): me.errors[p.name] = e.message
+                    NSLog("Focus Board plugin %@: %@", p.name, e.message)
+                }
+            }
+        }
+    }
+
+    struct Failure: Error { var message: String }
+
+    private nonisolated static func execute(_ p: AppConfig.PluginConfig, force: Bool) async -> Result<Card?, Failure> {
+        let fm = FileManager.default
+        try? fm.createDirectory(at: AppPaths.plugins, withIntermediateDirectories: true)
+        var script = find(p.name)
+        if script == nil, let s = p.url, let url = URL(string: s), url.scheme == "https" {
+            do { script = try await download(url, name: p.name) } catch { return .failure(.init(message: "download failed: \(error.localizedDescription)")) }
+        }
+        guard let script else { return .failure(.init(message: "not found in \(AppPaths.plugins.path)")) }
+
+        let cache = AppPaths.pluginCache(p.name)
+        try? fm.createDirectory(at: cache, withIntermediateDirectories: true)
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        env["FOCUSBOARD_CACHE"] = cache.path
+        if force { env["FOCUSBOARD_FORCE"] = "1" }
+        for (k, v) in p.options ?? [:] { env["FOCUSBOARD_OPTION_" + k.uppercased().replacingOccurrences(of: "-", with: "_")] = v }
+
+        let proc = Process()
+        if fm.isExecutableFile(atPath: script.path) {
+            proc.executableURL = script
+        } else {
+            // not executable: pick the interpreter by extension
+            let interp = ["py": "/usr/bin/python3", "sh": "/bin/zsh", "zsh": "/bin/zsh", "bash": "/bin/bash"][script.pathExtension]
+            guard let interp else { return .failure(.init(message: "\(script.lastPathComponent) is not executable")) }
+            proc.executableURL = URL(fileURLWithPath: interp)
+            proc.arguments = [script.path]
+        }
+        proc.environment = env
+        proc.currentDirectoryURL = cache
+        let out = Pipe(), err = Pipe()
+        proc.standardOutput = out
+        proc.standardError = err
+        do { try proc.run() } catch { return .failure(.init(message: error.localizedDescription)) }
+        // read while it runs (a full pipe would block it), give up after 60 seconds
+        let reader = Task.detached { out.fileHandleForReading.readDataToEndOfFile() }
+        let errReader = Task.detached { err.fileHandleForReading.readDataToEndOfFile() }
+        let deadline = Date().addingTimeInterval(60)
+        while proc.isRunning && Date() < deadline { try? await Task.sleep(nanoseconds: 100_000_000) }
+        if proc.isRunning { proc.terminate(); return .failure(.init(message: "took longer than 60 seconds")) }
+        let data = await reader.value, errText = String(decoding: await errReader.value, as: UTF8.self)
+        guard proc.terminationStatus == 0 else {
+            return .failure(.init(message: "exit \(proc.terminationStatus): \(errText.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))"))
+        }
+        if data.allSatisfy({ $0 == 10 || $0 == 13 || $0 == 32 }) { return .success(nil) }
+        do { return .success(try JSONDecoder().decode(Card.self, from: data)) } catch {
+            return .failure(.init(message: "output is not a card: \(String(decoding: data.prefix(200), as: UTF8.self))"))
+        }
+    }
+
+    private nonisolated static func find(_ name: String) -> URL? {
+        let files = (try? FileManager.default.contentsOfDirectory(at: AppPaths.plugins, includingPropertiesForKeys: nil)) ?? []
+        return files.first { $0.lastPathComponent == name } ?? files.first { $0.deletingPathExtension().lastPathComponent == name }
+    }
+
+    private nonisolated static func download(_ url: URL, name: String) async throws -> URL {
+        let (data, resp) = try await URLSession.shared.data(from: url)
+        if let h = resp as? HTTPURLResponse, h.statusCode != 200 { throw Failure(message: "HTTP \(h.statusCode)") }
+        let ext = url.pathExtension.isEmpty ? "" : "." + url.pathExtension
+        let dest = AppPaths.plugins.appendingPathComponent(name + ext)
+        try data.write(to: dest)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dest.path)
+        return dest
+    }
+}
+
+/// The plugin cards for one place in the app.
+struct PluginCards: View {
+    @ObservedObject var plugins = Plugins.shared
+    var place: String
+
+    var body: some View {
+        let list = plugins.cards(for: place)
+        if !list.isEmpty {
+            VStack(spacing: 6) {
+                ForEach(list, id: \.name) { PluginCardView(name: $0.name, card: $0.card) }
+            }
+            .padding(.horizontal, 12).padding(.bottom, 8)
+        }
+    }
+}
+
+struct PluginCardView: View {
+    var name: String
+    var card: Plugins.Card
+
+    var body: some View {
+        Group {
+            if let img = image {
+                // a picture card: the image as a banner, title and subtitle on a dark fade at the bottom
+                Color.clear.frame(height: 130)
+                    .overlay { Image(nsImage: img).resizable().aspectRatio(contentMode: .fill) }
+                    .overlay(alignment: .bottomLeading) {
+                        captions(light: true)
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+            } else {
+                captions(light: false)
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if let l = card.link, let u = URL(string: l) { NSWorkspace.shared.open(u) } }
+        .help(card.text ?? card.title ?? name)
+        .contextMenu {
+            if let l = card.link, let u = URL(string: l) { Button("Open") { NSWorkspace.shared.open(u) } }
+            Button("Refresh") { Plugins.shared.refresh(name) }
+            Button("Hide until tomorrow") { Plugins.shared.hideToday(name) }
+        }
+    }
+
+    private func captions(light: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if let t = card.title { Text(t).font(.callout.weight(.semibold)).lineLimit(2) }
+            if let s = card.subtitle { Text(s).font(.caption2).lineLimit(1).opacity(0.85) }
+            if image == nil, let x = card.text { Text(x).font(.caption).lineLimit(4).foregroundStyle(.secondary) }
+        }
+        .foregroundStyle(light ? .white : .primary)
+        .shadow(color: light ? .black.opacity(0.5) : .clear, radius: 2)
+    }
+
+    private var image: NSImage? {
+        guard let s = card.image else { return nil }
+        if s.hasPrefix("/") || s.hasPrefix("~") { return NSImage(contentsOfFile: NSString(string: s).expandingTildeInPath) }
+        if let u = URL(string: s), u.isFileURL { return NSImage(contentsOf: u) }
+        return nil
+    }
+}

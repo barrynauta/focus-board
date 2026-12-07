@@ -14,6 +14,8 @@ enum AppPaths {
     static var config: URL { folder.appendingPathComponent("config.json") }
     static var tasks: URL { folder.appendingPathComponent("tasks.json") }
     static var data: URL { folder.appendingPathComponent("data.json") }
+    static var plugins: URL { folder.appendingPathComponent("plugins") }
+    static func pluginCache(_ name: String) -> URL { folder.appendingPathComponent("plugin-cache/\(name)") }
 
     static func ensureFolder() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -59,6 +61,8 @@ struct AppConfig: Codable {
     /// The bear from Posture Pal bowing at the start and end of a focus period.
     var pal: Bool = false
     var markdown: MarkdownConfig? = nil
+    /// Scripts in the plugins folder that show a card in the app (see Plugins.swift). Only listed ones run.
+    var plugins: [PluginConfig] = []
 
     struct MarkdownConfig: Codable {
         /// A JSON file {"<board id>": {"path": "...", "title": "...", "section": "..."}, ...}.
@@ -70,6 +74,19 @@ struct AppConfig: Codable {
         /// Which quadrant an item lands in; the first rule that matches wins. A rule has "board" and/or
         /// "tag" (urgent, important, followup, low, or "none" for lines without a tag) and "quadrant".
         var rules: [Rule] = Rule.defaults
+    }
+
+    struct PluginConfig: Codable, Hashable {
+        /// The script's file name in the plugins folder, with or without its extension.
+        var name: String
+        /// How often to run it, in minutes (default 60, at least 1).
+        var everyMinutes: Double? = nil
+        /// Where the card shows: "today" (top of the Today tab, the only place so far).
+        var place: String? = nil
+        /// Where to download the script from when it is not in the plugins folder yet (once, never updated).
+        var url: String? = nil
+        /// Passed to the script as environment variables FOCUSBOARD_OPTION_<NAME IN CAPITALS>.
+        var options: [String: String]? = nil
     }
 
     struct Rule: Codable {
@@ -96,6 +113,7 @@ struct AppConfig: Codable {
         dataFile = try c.decodeIfPresent(String.self, forKey: .dataFile)
         pal = try c.decodeIfPresent(Bool.self, forKey: .pal) ?? false
         markdown = try c.decodeIfPresent(MarkdownConfig.self, forKey: .markdown)
+        plugins = (try? c.decodeIfPresent([PluginConfig].self, forKey: .plugins)) ?? []
     }
 
     static func load() -> AppConfig {

@@ -16,7 +16,9 @@ Type a task in the bar at the top and pick its quadrant. Right-click a task to m
 
 The tasks you picked for today, in the order you want to do them: drag to reorder, click the circle when a task is done. The coloured bar and chip show the quadrant a task came from, and the time shows how long you focused on it today. Ticked off by mistake? Open *Done today* and click the check to undo.
 
-<img src="docs/today.png" width="496" alt="Today: four tasks in order, two with focus time">
+<img src="docs/today.png" width="496" alt="Today: the picture of the day on top, then four tasks in order, two with focus time">
+
+The picture on top is a [plugin](#plugins) (photo in the screenshot: Dominicus Johannes Bergsma, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0), via Wikimedia Commons).
 
 ### Details of a task
 
@@ -46,7 +48,7 @@ Everything stays on your Mac, in `~/Library/Application Support/FocusBoard/`:
 | `data.json` | the Today list, focus time per task, settings |
 | `config.json` | optional: quadrant names and colours, or a different task source (below) |
 
-No account, no network, no telemetry.
+No account, no telemetry, and no network unless you turn on a plugin that uses it.
 
 ## Build
 
@@ -100,6 +102,41 @@ List the files in a JSON file:
 ```
 
 `quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), `pal` (true: the bear from [Posture Pal](../posture-pal/) bows at the start and end of a focus period) and `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading).
+
+## Plugins
+
+A plugin is a small program that Focus Board runs now and then and shows as a card at the top of the Today tab. One comes with it: [`plugins/daily-image.sh`](plugins/daily-image.sh), the Wikimedia Commons picture of the day (free, no account or key; once a day it fetches the picture and keeps it on your Mac). Click the card to open the picture's page; right-click to refresh it or hide it until tomorrow.
+
+Turn a plugin on in `config.json`:
+
+```json
+"plugins": [
+  {"name": "daily-image", "everyMinutes": 60, "place": "today",
+   "url": "https://raw.githubusercontent.com/barrynauta/mac-apps/main/focus-board/plugins/daily-image.sh",
+   "options": {"lang": "en"}}
+]
+```
+
+| Field | What |
+|---|---|
+| `name` | the program's file name in `~/Library/Application Support/FocusBoard/plugins/`, with or without its extension |
+| `url` | optional: where to download it from when it is not in the plugins folder yet. Downloaded once, never updated; to update, delete the file |
+| `everyMinutes` | how often it runs (default 60). The daily image fetches only once a day, whatever this says |
+| `place` | where the card shows: `today` (the only place so far) |
+| `options` | handed to the program as environment variables `FOCUSBOARD_OPTION_<NAME>`, e.g. `FOCUSBOARD_OPTION_LANG` |
+
+Only plugins listed in `config.json` run; a file in the plugins folder does nothing by itself. Restart Focus Board after changing the list.
+
+**Writing your own.** Any executable works: a shell script, Python (`.py` runs with `/usr/bin/python3`), a compiled program. It prints one JSON object, every field optional:
+
+```json
+{"title": "Waterfall above the Panixersee", "subtitle": "Picture of the day · CC BY-SA 4.0",
+ "text": "shown when there is no image", "image": "/a/local/file.jpg", "link": "https://..."}
+```
+
+With an `image` the card is a picture with the title over it; without one it is a text card. The image must be a local file: download it into the folder in `FOCUSBOARD_CACHE`, which is the plugin's own (`plugin-cache/<name>/` in the data folder) and also its working directory. `FOCUSBOARD_FORCE=1` means the user asked for a refresh. Printing nothing hides the card; a non-zero exit or output that is not JSON keeps the last card and logs the error (Console.app, process FocusBoard). A run that takes longer than 60 seconds is stopped.
+
+A plugin runs as you, with access to everything you have: only turn on plugins you have read or trust, and mind that a `url` pointing at someone else's repository runs whatever is there at the moment of the download.
 
 ## Checks without the UI
 
