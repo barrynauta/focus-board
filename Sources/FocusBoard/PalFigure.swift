@@ -29,8 +29,8 @@ struct PalFigure: View, Animatable {
         CGPoint(x: 122.5, y: 82.4), CGPoint(x: 117.7, y: 87.1), CGPoint(x: 115.0, y: 97.2),
         CGPoint(x: 118.0, y: 114.0), CGPoint(x: 122.8, y: 124.2),
     ]
-    private static let upright = CGPoint(x: 146, y: 66)
-    private static let standTall = CGPoint(x: 152, y: 54)
+    private static let upright = CGPoint(x: 147.6, y: 78.2)   // drawing 1 swung back at the knees, same length
+    private static let standTall = CGPoint(x: 161, y: 73.4)   // further back, 1% longer
     /// Where the feet stand: centre, width and floor line, for the shadow.
     private static let feet = (x: CGFloat(171.5), width: CGFloat(155), floor: CGFloat(481))
 
