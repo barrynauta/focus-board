@@ -68,7 +68,7 @@ List the files in a JSON file:
 }
 ```
 
-`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), `pal` (true: the bear from [Posture Pal](https://github.com/barrynauta/posture-pal) bows at the start and end of a focus period) and `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading).
+`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), `pal` (true: the bear from [Posture Pal](../posture-pal/) bows at the start and end of a focus period) and `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading).
 
 ## Checks without the UI
 
