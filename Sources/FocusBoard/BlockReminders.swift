@@ -52,8 +52,9 @@ final class BlockReminders: NSObject, UNUserNotificationCenterDelegate {
         }), !PalPresenter.shared.isShowing, !BellPresenter.shared.isShowing {
             started.insert(b.id)
             announced.insert(b.id)
-            BellPresenter.shared.show(text: "Now: \(short(b.title))\n\(hm(b.start)) to \(hm(b.end))")
-            if store.data.settings.blockAutoFocus { store.startBlockFocus(b) }
+            // the timer opening is signal enough; the bell says "Now" only when the timer does not start
+            if store.data.settings.blockAutoFocus && store.config.pomodoro { store.startBlockFocus(b) }
+            else { BellPresenter.shared.show(text: "Now: \(short(b.title))\n\(hm(b.start)) to \(hm(b.end))") }
             return
         }
         guard let b = store.data.plan.first(where: {
