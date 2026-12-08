@@ -38,7 +38,7 @@ The tomato in the panel follows the timer: determined, with a headband, while yo
 
 ### Calendar: today and the week ahead
 
-Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu, and click an event for its location, attendees and notes. macOS asks for calendar access the first time you open the tab.
+Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Day tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event for its location, attendees and notes. macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
 
 <img src="docs/calendar.png" width="736" alt="Calendar: today's events with a now-line at 13:40 next to the coming seven days">
 
@@ -69,7 +69,19 @@ Needs macOS 14 and the Swift toolchain (Xcode or the command line tools).
     ./make_app.sh
     open ~/Applications/FocusBoard.app
 
-`make_app.sh` builds a release binary, wraps it in an app bundle with an ad-hoc signature and installs it in `~/Applications`. Because the signature is ad hoc, macOS may ask for calendar access again after a rebuild.
+`make_app.sh` builds a release binary, wraps it in an app bundle, signs it and installs it in `~/Applications`.
+
+**Signing.** macOS ties privacy permissions, such as calendar access, to the app's signature. An ad hoc signature changes with every build, so macOS would ask again after each rebuild. The script therefore signs with a local code-signing certificate when the login keychain has one (name in `SIGN_IDENTITY`, default `Barry Local Code Signing`), and falls back to ad hoc otherwise. To make your own, once:
+
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout key.pem -out cert.pem \
+      -subj "/CN=My Local Code Signing" -addext "keyUsage=critical,digitalSignature" \
+      -addext "extendedKeyUsage=critical,codeSigning" -addext "basicConstraints=critical,CA:false"
+    openssl pkcs12 -export -legacy -inkey key.pem -in cert.pem -name "My Local Code Signing" -out id.p12 -passout pass:temp
+    security import id.p12 -k ~/Library/Keychains/login.keychain-db -P temp -T /usr/bin/codesign
+    rm key.pem id.p12
+    SIGN_IDENTITY="My Local Code Signing" ./make_app.sh
+
+The certificate does not need to be trusted and never leaves your Mac; it only gives the app a stable identity there.
 
 ## Markdown task lists instead of tasks.json
 
