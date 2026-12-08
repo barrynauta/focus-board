@@ -65,7 +65,11 @@ struct FocusView: View {
                     .font(.system(size: 8)).foregroundStyle(tint.opacity(0.8))
                     .help("\(store.pomodorosToday) focus periods today")
             }
-            if let it = store.current {
+            if let b = store.blockFocus, b.key == nil || store.current?.id != b.key {
+                Text(b.title).font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text("Planned block, until \(b.end.formatted(date: .omitted, time: .shortened))")
+                    .font(.caption2).foregroundStyle(.secondary)
+            } else if let it = store.current {
                 Text(it.title).font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Text(store.boards.count > 1 ? it.board : store.quadrant(it.quadrant).name)
@@ -85,10 +89,10 @@ struct FocusView: View {
                        store.waitingForNext ? (store.phase == .work ? "Start the break" : "Start focusing") : (store.running ? "Pause" : "Resume")) {
                     store.togglePause()
                 }
-                button("checkmark", "Done: tick it off on the board") { store.doneCurrent() }
-                    .disabled(store.current == nil)
+                button("checkmark", store.blockFocus != nil ? "Done: end this block" : "Done: tick it off on the board") { store.doneCurrent() }
+                    .disabled(store.current == nil && store.blockFocus == nil)
                 button("forward.fill", "Later: move to the end of Today") { store.skipCurrent() }
-                    .disabled(store.todayItems.count < 2)
+                    .disabled(store.todayItems.count < 2 || store.blockFocus != nil)
                 button("xmark", "Stop focus mode") { store.stopFocus() }
             }
         }

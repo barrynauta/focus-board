@@ -81,6 +81,10 @@ struct MainView: View {
                 if store.config.posture { postureItems; Divider() }
                 Toggle("Remind me of planned blocks", isOn: Binding(get: { store.data.settings.blockReminders },
                                                                     set: { store.setBlockReminders($0) }))
+                if store.config.pomodoro {
+                    Toggle("Start the timer when a block starts", isOn: Binding(get: { store.data.settings.blockAutoFocus },
+                                                                                 set: { store.setBlockAutoFocus($0) }))
+                }
                 Button("Quadrants...") { showQuadrants = true }
                 Button("Open the data folder") { AppPaths.ensureFolder(); NSWorkspace.shared.open(AppPaths.folder) }
                 Toggle("Open at login", isOn: Binding(

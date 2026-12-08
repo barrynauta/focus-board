@@ -15,6 +15,7 @@ final class BlockReminders: NSObject, UNUserNotificationCenterDelegate {
     private var lastSignature = ""
     private var asked = false
     private var announced: Set<UUID> = []
+    private var started: Set<UUID> = []
     private var bellTimer: Timer?
 
     private enum ID {
@@ -45,13 +46,23 @@ final class BlockReminders: NSObject, UNUserNotificationCenterDelegate {
     func checkBell(now: Date = Date()) {
         let store = Store.shared
         guard active, store.data.settings.blockReminders else { return }
+        // a block has started (up to 5 minutes ago): the panel says so, and the timer runs for the block
+        if let b = store.data.plan.first(where: {
+            $0.done != true && !started.contains($0.id) && $0.start <= now && now.timeIntervalSince($0.start) < 300 && $0.end > now
+        }), !PalPresenter.shared.isShowing, !BellPresenter.shared.isShowing {
+            started.insert(b.id)
+            announced.insert(b.id)
+            BellPresenter.shared.show(text: "Now: \(short(b.title))\n\(hm(b.start)) to \(hm(b.end))")
+            if store.data.settings.blockAutoFocus { store.startBlockFocus(b) }
+            return
+        }
         guard let b = store.data.plan.first(where: {
             $0.done != true && !announced.contains($0.id)
                 && $0.start.timeIntervalSince(now) <= 120 && $0.start.timeIntervalSince(now) > 0
         }) else { return }
         guard !PalPresenter.shared.isShowing, !BellPresenter.shared.isShowing else { return }
         announced.insert(b.id)
-        let title = b.title.count > 70 ? String(b.title.prefix(67)) + "..." : b.title
+        let title = short(b.title)
         let mins = Int((b.start.timeIntervalSince(now) / 60).rounded())
         let when = mins <= 1 ? "in a minute" : "in two minutes"
         BellPresenter.shared.show(text: "\(title)\ncoming up \(when)")
@@ -102,6 +113,8 @@ final class BlockReminders: NSObject, UNUserNotificationCenterDelegate {
                                          trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
         scheduled.append(id)
     }
+
+    private func short(_ t: String) -> String { t.count > 70 ? String(t.prefix(67)) + "..." : t }
 
     private func hm(_ d: Date) -> String {
         let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d)

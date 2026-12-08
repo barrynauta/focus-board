@@ -21,6 +21,7 @@ struct Sidecar: Codable {
         var longBreakEvery = 4
         var palBows = true
         var blockReminders = true
+        var blockAutoFocus = true
 
         init() {}
         init(from decoder: Decoder) throws {
@@ -32,6 +33,7 @@ struct Sidecar: Codable {
             longBreakEvery = try c.decodeIfPresent(Int.self, forKey: .longBreakEvery) ?? d.longBreakEvery
             palBows = try c.decodeIfPresent(Bool.self, forKey: .palBows) ?? d.palBows
             blockReminders = try c.decodeIfPresent(Bool.self, forKey: .blockReminders) ?? d.blockReminders
+            blockAutoFocus = try c.decodeIfPresent(Bool.self, forKey: .blockAutoFocus) ?? d.blockAutoFocus
         }
     }
     var today: [String] = []          // TodoItem ids, in order
@@ -81,6 +83,8 @@ final class Store: ObservableObject {
     @Published private(set) var remaining = 0
     @Published private(set) var pomodorosToday = 0
     @Published private(set) var waitingForNext = false   // a phase ended; user starts the next one
+    /// Set while focusing on a planned block: the timer runs for the block's own length, then stops.
+    @Published private(set) var blockFocus: PlanBlock?
 
     private var ticker: Timer?
     private var refresher: Timer?
@@ -246,6 +250,7 @@ final class Store: ObservableObject {
 
     func startFocus() {
         guard config.pomodoro, current != nil else { return }
+        blockFocus = nil
         focusing = true
         beginPhase(.work)
         FocusPanel.shared.show()
@@ -255,6 +260,7 @@ final class Store: ObservableObject {
         logWork()
         ticker?.invalidate(); ticker = nil
         focusing = false; running = false; waitingForNext = false
+        blockFocus = nil
         FocusPanel.shared.hide()
         save()
     }
@@ -275,6 +281,13 @@ final class Store: ObservableObject {
 
     /// Done with the current task: tick it off, the timer keeps going on the next one.
     func doneCurrent() {
+        if let b = blockFocus {
+            // a planned block: done ends the block (a task block ticks its task off too)
+            logWork()
+            if b.done != true { toggleBlockDone(b) }
+            stopFocus()
+            return
+        }
         guard let it = current else { return }
         logWork()
         complete(it)
@@ -324,6 +337,14 @@ final class Store: ObservableObject {
     private func tick() {
         guard running else { return }
         remaining -= 1
+        if remaining <= 0, let b = blockFocus {
+            // the planned block is over: stop, and the bell says so
+            remaining = 0
+            stopFocus()
+            NSSound(named: "Hero")?.play()
+            BellPresenter.shared.show(text: "Time's up: \(b.title)")
+            return
+        }
         if remaining <= 0 {
             remaining = 0
             ticker?.invalidate(); ticker = nil
@@ -341,11 +362,36 @@ final class Store: ObservableObject {
     }
 
     private func logWork() {
-        guard phase == .work, let start = workStartedAt, let it = current else { workStartedAt = nil; return }
+        guard phase == .work, let start = workStartedAt else { workStartedAt = nil; return }
+        // an own block (no task) logs under its own key, never against the first Today task
+        let entry: (String, String)?
+        if let b = blockFocus, b.key == nil { entry = ("block|\(b.id.uuidString)", b.title) }
+        else { entry = current.map { ($0.id, $0.title) } }
+        guard let (key, title) = entry else { workStartedAt = nil; return }
         let secs = Int(Date().timeIntervalSince(start))
         workStartedAt = nil
         guard secs >= 5 else { return }
-        data.log.append(.init(key: it.id, title: it.title, start: start, seconds: secs))
+        data.log.append(.init(key: key, title: title, start: start, seconds: secs))
+    }
+
+    /// Focus on a planned block for its own length (what is left of it), with or without a task.
+    func startBlockFocus(_ b: PlanBlock) {
+        guard config.pomodoro else { return }
+        if let key = b.key, item(key) != nil {
+            data.today.removeAll { $0 == key }
+            data.today.insert(key, at: 0)
+        }
+        if focusing { logWork(); ticker?.invalidate(); ticker = nil }
+        blockFocus = b
+        focusing = true
+        phase = .work
+        remaining = max(60, Int(b.end.timeIntervalSinceNow))
+        waitingForNext = false
+        running = true
+        workStartedAt = Date()
+        startTicker()
+        FocusPanel.shared.show()
+        save()
     }
 
     // MARK: quadrants and tasks
@@ -441,6 +487,7 @@ final class Store: ObservableObject {
 
     func setPalBows(_ on: Bool) { data.settings.palBows = on; save() }
     func setBlockReminders(_ on: Bool) { data.settings.blockReminders = on; save() }
+    func setBlockAutoFocus(_ on: Bool) { data.settings.blockAutoFocus = on; save() }
     func setWorkMinutes(_ m: Int) { data.settings.workMinutes = m; save() }
     func setShortBreak(_ m: Int) { data.settings.shortBreakMinutes = m; save() }
     func setLongBreak(_ m: Int) { data.settings.longBreakMinutes = m; save() }
