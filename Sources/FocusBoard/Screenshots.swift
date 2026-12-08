@@ -33,6 +33,8 @@ enum Screenshots {
         await shoot(windowed(MainView(initialTab: 1)), "matrix", to: out)
         await shoot(windowed(MainView(initialTab: 0)), "today", to: out)
         await shoot(windowed(MainView(initialTab: 2)), "calendar", to: out)
+        seedPlan(store)
+        await shoot(windowed(MainView(initialTab: 3)), "day", to: out)
         if let it = store.todayItems.first {
             await shoot(windowed(TaskDetail(item: it)), "detail", to: out)
         }
@@ -61,6 +63,18 @@ enum Screenshots {
             }
             .padding(.bottom, 26)
         }.frame(width: 640, height: 320), "social", to: out)
+    }
+
+    /// A few blocks on the Day tab: two Today tasks and lunch, around the made-up events.
+    private static func seedPlan(_ store: Store) {
+        let cal = Calendar.current
+        func at(_ h: Int, _ m: Int) -> Date { cal.date(bySettingHour: h, minute: m, second: 0, of: Date())! }
+        let today = store.todayItems
+        if today.count > 1 {
+            store.addBlock(key: today[0].id, title: today[0].title, start: at(9, 0), minutes: 45)
+            store.addBlock(key: today[1].id, title: today[1].title, start: at(14, 0), minutes: 90)
+        }
+        store.addBlock(key: nil, title: "Lunch", start: at(12, 30), minutes: 45)
     }
 
     private static func seedTasks(_ store: Store) {

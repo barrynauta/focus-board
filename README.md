@@ -1,6 +1,6 @@
 # Focus Board
 
-A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: an Eisenhower matrix to sort your tasks, a Today list to work from with a Pomodoro timer, and your calendar.
+A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with four tabs: an Eisenhower matrix to sort your tasks, a Today list to work from with a Pomodoro timer, your calendar, and a Day timeline to give tasks a time.
 
 (All tasks and events in the pictures below are made up.)
 
@@ -42,6 +42,14 @@ Two columns side by side. *Today* lists all-day events first, dims what is over 
 
 <img src="docs/calendar.png" width="736" alt="Calendar: today's events with a now-line at 13:40 next to the coming seven days">
 
+### Day: give your tasks a time
+
+A timeline of the day, a bit like Structured. On the left the Today tasks that have no time yet: drag one onto the timeline, or click + to put it at the next free half hour. Drag a block to move it, drag its lower edge to make it longer or shorter, right-click for a length, *Focus on this now*, or *Remove from the plan*. Click an empty spot for a block of your own, such as lunch or the gym. Your calendar events stand in their own lane, read only. The red line is now, the block you are in has an outline, and the top line says how much is planned and how much is still free before 18:00. The arrows plan the next seven days.
+
+Ticking a task block off ticks the task off on its board, as the circle in Today does. The plan is stored with your other app data; nothing is written to your calendar.
+
+<img src="docs/day.png" width="736" alt="Day: two tasks still to plan on the left; on the right a timeline with a stand-up from the calendar, three planned blocks and the now-line at lunch">
+
 ## Your data
 
 Everything stays on your Mac, in `~/Library/Application Support/FocusBoard/`:
@@ -49,7 +57,7 @@ Everything stays on your Mac, in `~/Library/Application Support/FocusBoard/`:
 | File | What |
 |---|---|
 | `tasks.json` | your tasks |
-| `data.json` | the Today list, focus time per task, settings |
+| `data.json` | the Today list, the Day plan, focus time per task, settings |
 | `config.json` | optional: quadrant names and colours, or a different task source (below) |
 
 No account, no telemetry, and no network unless you turn on a plugin that uses it.

@@ -36,6 +36,7 @@ struct Sidecar: Codable {
     var log: [Entry] = []             // focused work time per task
     var completed: [Entry] = []       // tasks ticked off from the app
     var pomodoros: [Date] = []        // end time of each full focus period
+    var plan: [PlanBlock] = []        // the Day tab: time blocks, today and the days ahead
     var settings = Settings()
 
     init() {}
@@ -46,6 +47,7 @@ struct Sidecar: Codable {
         log = try c.decodeIfPresent([Entry].self, forKey: .log) ?? []
         completed = try c.decodeIfPresent([Entry].self, forKey: .completed) ?? []
         pomodoros = try c.decodeIfPresent([Date].self, forKey: .pomodoros) ?? []
+        plan = try c.decodeIfPresent([PlanBlock].self, forKey: .plan) ?? []
         settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
     }
 }
@@ -130,6 +132,7 @@ final class Store: ObservableObject {
         data.log.removeAll { $0.start < cutoff }
         data.completed.removeAll { $0.start < cutoff }
         data.pomodoros.removeAll { $0 < cutoff }
+        data.plan.removeAll { $0.start < cutoff }
         AppPaths.ensureFolder()
         if let d = try? enc.encode(data) { try? d.write(to: sidecarURL, options: .atomic) }
     }
@@ -379,6 +382,59 @@ final class Store: ObservableObject {
     private var palOn: Bool { config.pal && data.settings.palBows }
 
     // MARK: settings
+
+    // MARK: day plan (the Day tab)
+
+    /// The blocks of one day, earliest first.
+    func plan(on day: Date) -> [PlanBlock] {
+        data.plan.filter { Calendar.current.isDate($0.start, inSameDayAs: day) }.sorted { $0.start < $1.start }
+    }
+
+    /// Today tasks that have no block on that day yet.
+    func unplanned(on day: Date) -> [TodoItem] {
+        let keys = Set(plan(on: day).compactMap(\.key))
+        return todayItems.filter { !keys.contains($0.id) }
+    }
+
+    func addBlock(key: String?, title: String, start: Date, minutes: Int) {
+        data.plan.append(PlanBlock(key: key, title: title, start: start, minutes: max(15, minutes)))
+        save()
+    }
+
+    func updateBlock(_ id: UUID, start: Date? = nil, minutes: Int? = nil, title: String? = nil) {
+        guard let i = data.plan.firstIndex(where: { $0.id == id }) else { return }
+        if let start { data.plan[i].start = start }
+        if let minutes { data.plan[i].minutes = max(15, minutes) }
+        if let title, !title.trimmingCharacters(in: .whitespaces).isEmpty { data.plan[i].title = title }
+        save()
+    }
+
+    func removeBlock(_ id: UUID) {
+        data.plan.removeAll { $0.id == id }
+        save()
+    }
+
+    /// Tick a block: a task block ticks its task off on the board (as the circle in Today does);
+    /// an own block (lunch, gym) is only marked done. A second click on an own block undoes it.
+    func toggleBlockDone(_ b: PlanBlock) {
+        guard let i = data.plan.firstIndex(where: { $0.id == b.id }) else { return }
+        if let key = b.key, let it = item(key) {
+            data.plan[i].done = true
+            complete(it)   // saves
+        } else {
+            data.plan[i].done = !(data.plan[i].done ?? false)
+            save()
+        }
+    }
+
+    /// Put a task first in Today and start a focus period on it.
+    func focus(on key: String) {
+        guard item(key) != nil else { return }
+        data.today.removeAll { $0 == key }
+        data.today.insert(key, at: 0)
+        save()
+        if !focusing { startFocus() }
+    }
 
     func setPalBows(_ on: Bool) { data.settings.palBows = on; save() }
     func setWorkMinutes(_ m: Int) { data.settings.workMinutes = m; save() }

@@ -17,10 +17,11 @@ struct MainView: View {
                 Text("Today (\(store.todayItems.count))").tag(0)
                 Text("Matrix").tag(1)
                 Text("Calendar").tag(2)
+                Text("Day").tag(3)
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.bottom, 8)
             if tab == 0 { PluginCards(place: "today") }
-            if tab != 2 { AddBar(boardID: boardID, toToday: tab == 0) }
+            if tab != 2 { AddBar(boardID: boardID, toToday: tab == 0 || tab == 3) }
             if let e = store.error {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -33,12 +34,13 @@ struct MainView: View {
             switch tab {
             case 0: TodayView(tab: $tab)
             case 1: BoardsView(boardID: $boardID)
+            case 3: DayPlanView()
             default: CalendarTab()
             }
             Divider()
             footer
         }
-        .frame(width: tab == 0 ? 440 : 680, height: tab == 0 ? 600 : 700)
+        .frame(width: tab == 0 ? 440 : 680, height: tab == 0 ? 600 : tab == 3 ? 760 : 700)
         .onAppear { store.reload() }
         .sheet(isPresented: $showQuadrants) { QuadrantSettings().environmentObject(store) }
     }
