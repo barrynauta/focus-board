@@ -57,6 +57,9 @@ struct PalFigure: View, Animatable {
                 }
             }
             .frame(width: Self.size.width, height: Self.size.height)
+            // one flat picture: the legs and the upper body are drawn and moved as a single layer,
+            // so they can never slide in separately
+            .drawingGroup()
         }
         // as wide as the figure needs (a deep bow reaches further than 160 points), so nothing is cut off
         .frame(width: max(160, Self.size.width), height: 240, alignment: .bottom)
