@@ -58,7 +58,8 @@ struct PalFigure: View, Animatable {
             }
             .frame(width: Self.size.width, height: Self.size.height)
         }
-        .frame(width: 160, height: 240, alignment: .bottom)
+        // as wide as the figure needs (a deep bow reaches further than 160 points), so nothing is cut off
+        .frame(width: max(160, Self.size.width), height: 240, alignment: .bottom)
     }
 
     /// The frames to show: index, where the head goes, opacity.
