@@ -46,6 +46,8 @@ Two columns side by side. *Today* lists all-day events first, dims what is over 
 
 A timeline of the day, a bit like Structured. On the left the Today tasks that have no time yet: drag one onto the timeline, or click + to put it at the next free half hour. Drag a block to move it, drag its lower edge to make it longer or shorter, right-click for a length, *Focus on this now*, or *Remove from the plan*. Click an empty spot for a block of your own, such as lunch or the gym. Your calendar events stand in their own lane, read only; the *Calendars* menu picks which calendars show (calendars you switch off in the Calendar app still reach other apps, so choose here). The red line is now, the block you are in has an outline, and the top line says how much is planned and how much is still free before 18:00. The arrows plan the next seven days.
 
+When a block starts you get a macOS notification; for a task block it has a *Start focus* button that starts a Pomodoro on that task. When the block ends a second one asks: *Done*, or *15 minutes more*. Calendar events get no notification from Focus Board, your calendar app already does that. Switch it off under the gear menu, *Remind me of planned blocks*. macOS asks once for permission to show notifications.
+
 Ticking a task block off ticks the task off on its board, as the circle in Today does. The plan is stored with your other app data; nothing is written to your calendar.
 
 <img src="docs/day.png" width="736" alt="Day: two tasks still to plan on the left; on the right a timeline with a stand-up from the calendar, three planned blocks and the now-line at lunch">

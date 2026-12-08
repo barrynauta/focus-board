@@ -20,6 +20,7 @@ struct Sidecar: Codable {
         var longBreakMinutes = 15
         var longBreakEvery = 4
         var palBows = true
+        var blockReminders = true
 
         init() {}
         init(from decoder: Decoder) throws {
@@ -30,6 +31,7 @@ struct Sidecar: Codable {
             longBreakMinutes = try c.decodeIfPresent(Int.self, forKey: .longBreakMinutes) ?? d.longBreakMinutes
             longBreakEvery = try c.decodeIfPresent(Int.self, forKey: .longBreakEvery) ?? d.longBreakEvery
             palBows = try c.decodeIfPresent(Bool.self, forKey: .palBows) ?? d.palBows
+            blockReminders = try c.decodeIfPresent(Bool.self, forKey: .blockReminders) ?? d.blockReminders
         }
     }
     var today: [String] = []          // TodoItem ids, in order
@@ -135,6 +137,7 @@ final class Store: ObservableObject {
         data.plan.removeAll { $0.start < cutoff }
         AppPaths.ensureFolder()
         if let d = try? enc.encode(data) { try? d.write(to: sidecarURL, options: .atomic) }
+        BlockReminders.shared.sync()
     }
 
     // MARK: lookups
@@ -437,6 +440,7 @@ final class Store: ObservableObject {
     }
 
     func setPalBows(_ on: Bool) { data.settings.palBows = on; save() }
+    func setBlockReminders(_ on: Bool) { data.settings.blockReminders = on; save() }
     func setWorkMinutes(_ m: Int) { data.settings.workMinutes = m; save() }
     func setShortBreak(_ m: Int) { data.settings.shortBreakMinutes = m; save() }
     func setLongBreak(_ m: Int) { data.settings.longBreakMinutes = m; save() }

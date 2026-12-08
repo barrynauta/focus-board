@@ -79,6 +79,8 @@ struct MainView: View {
             Menu {
                 if store.config.pomodoro { pomodoroItems; Divider() }
                 if store.config.posture { postureItems; Divider() }
+                Toggle("Remind me of planned blocks", isOn: Binding(get: { store.data.settings.blockReminders },
+                                                                    set: { store.setBlockReminders($0) }))
                 Button("Quadrants...") { showQuadrants = true }
                 Button("Open the data folder") { AppPaths.ensureFolder(); NSWorkspace.shared.open(AppPaths.folder) }
                 Toggle("Open at login", isOn: Binding(

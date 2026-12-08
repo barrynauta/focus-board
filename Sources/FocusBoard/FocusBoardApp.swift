@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         MainActor.assumeIsolated {
             Store.shared.start()
+            BlockReminders.shared.start()
             Plugins.shared.start(Store.shared.config.plugins)
             if Store.shared.config.posture { Posture.shared.start() }
         }
