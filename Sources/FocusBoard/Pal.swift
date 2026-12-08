@@ -27,6 +27,15 @@ final class PalModel: ObservableObject {
         "Look far away for a bit",
     ]
 
+    /// Said by the posture nudges between focus periods (the lines of Posture Pal).
+    nonisolated static let postureLines = [
+        "Sit tall",
+        "Shoulders back, chest open",
+        "Long neck, chin in",
+        "Feet flat, sit tall",
+        "Breathe in, grow tall",
+    ]
+
     init(line: String) { self.line = line }
 
     /// The whole visit, about 9 seconds. Returns early when the task is cancelled.

@@ -30,6 +30,10 @@ Click a task, in Today or in the matrix, to see everything about it: quadrant, n
 
 *Start focus* opens a small panel that stays on top of your other windows, with the first task of Today and a Pomodoro timer: 25 minutes of focus, 5 minutes of break, a long break of 15 after four rounds (all adjustable in the gear menu). The dots count the focus periods you did today. The buttons pause, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. A sound marks the end of each focus period and break. The panel never takes the keyboard away from what you are working on.
 
+The tomato in the panel follows the timer: determined, with a headband, while you focus; a blank look when paused; dozing during a break; cheering when a focus period is done; eyes wide when the break is over.
+
+<img src="docs/tomato.png" width="660" alt="The tomato's five moods: focusing, paused, on a break, focus period done, break over">
+
 <img src="docs/focus.png" width="396" alt="Focus panel: the current task and a 24:55 countdown with pause, done, later and stop buttons">
 
 ### Calendar: today and the week ahead
@@ -101,7 +105,24 @@ List the files in a JSON file:
 }
 ```
 
-`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), `pal` (true: the bear from [Posture Pal](../posture-pal/) bows at the start and end of a focus period) and `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading).
+`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), the parts below, `plugins` (see [Plugins](#plugins)) and `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading).
+
+## Parts you can turn on and off
+
+Focus Board is a todo matrix with a Today list at heart; the rest is optional, in `config.json` (restart Focus Board after a change):
+
+| Field | Default | What |
+|---|---|---|
+| `pomodoro` | `true` | the Pomodoro timer: *Start focus*, the focus panel, focus time per task, the minutes in the gear menu. `false` leaves the matrix, Today and the calendar |
+| `tomato` | `true` | the tomato in the focus panel |
+| `posture` | `false` | posture nudges, as in [Posture Pal](../posture-pal/): after 20 minutes of active time at the Mac (locked screen, sleep or two minutes away start the count again) the bear steps in at the bottom right, bows and reminds you to sit tall. During a call (camera or microphone in use) it waits. The gear menu shows when the next one comes, and has *Show the bear now*, snooze and the interval |
+| `pal` | `false` | the same bear bows at the start and end of each focus period |
+
+```json
+{ "pomodoro": true, "tomato": true, "posture": true, "pal": true }
+```
+
+With `posture` on you don't need the separate Posture Pal app; run one of the two, or the bear comes twice. *Open at login* is in the gear menu.
 
 ## Plugins
 

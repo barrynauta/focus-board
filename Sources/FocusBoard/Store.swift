@@ -239,7 +239,7 @@ final class Store: ObservableObject {
     var current: TodoItem? { todayItems.first }
 
     func startFocus() {
-        guard current != nil else { return }
+        guard config.pomodoro, current != nil else { return }
         focusing = true
         beginPhase(.work)
         FocusPanel.shared.show()

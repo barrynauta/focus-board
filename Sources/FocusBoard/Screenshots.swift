@@ -39,8 +39,17 @@ enum Screenshots {
         store.startFocus()
         FocusPanel.shared.hide()
         try? await Task.sleep(for: .seconds(3))
-        await shoot(FocusView().frame(width: 340).padding(28).shadow(color: .black.opacity(0.25), radius: 12, y: 6), "focus", to: out)
+        await shoot(FocusView().padding(28).shadow(color: .black.opacity(0.25), radius: 12, y: 6), "focus", to: out)
         store.stopFocus()
+        // the tomato's five moods, for the README
+        await shoot(HStack(spacing: 18) {
+            ForEach(Tomato.Mood.allCases, id: \.self) { m in
+                VStack(spacing: 4) {
+                    Tomato(mood: m, animated: false).frame(width: 110, height: 110)
+                    Text(m.help).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }.padding(20).background(Color(white: 0.97)), "tomato", to: out)
     }
 
     private static func seedTasks(_ store: Store) {

@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             Store.shared.start()
             Plugins.shared.start(Store.shared.config.plugins)
+            if Store.shared.config.posture { Posture.shared.start() }
         }
     }
 }

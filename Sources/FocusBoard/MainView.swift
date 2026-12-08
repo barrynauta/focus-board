@@ -1,7 +1,9 @@
+import ServiceManagement
 import SwiftUI
 
 struct MainView: View {
     @EnvironmentObject var store: Store
+    @ObservedObject private var posture = Posture.shared
     @State private var tab = 0
     @State private var boardID = BoardsView.all
     @State private var showQuadrants = false
@@ -48,7 +50,9 @@ struct MainView: View {
                 Text(summary).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            if store.focusing {
+            if !store.config.pomodoro {
+                EmptyView()
+            } else if store.focusing {
                 Button { FocusPanel.shared.show() } label: {
                     Label(clock(store.remaining), systemImage: "timer")
                 }
@@ -64,12 +68,40 @@ struct MainView: View {
     private var summary: String {
         let done = store.completedToday.count
         let worked = store.data.log.filter { Calendar.current.isDateInToday($0.start) }.reduce(0) { $0 + $1.seconds }
+        guard store.config.pomodoro else { return "\(done) done today" }
         return "\(done) done today · \(store.pomodorosToday) focus periods · \(shortDuration(worked)) focused"
     }
 
     private var footer: some View {
         HStack {
             Menu {
+                if store.config.pomodoro { pomodoroItems; Divider() }
+                if store.config.posture { postureItems; Divider() }
+                Button("Quadrants...") { showQuadrants = true }
+                Button("Open the data folder") { AppPaths.ensureFolder(); NSWorkspace.shared.open(AppPaths.folder) }
+                Toggle("Open at login", isOn: Binding(
+                    get: { SMAppService.mainApp.status == .enabled },
+                    set: { on in
+                        if on { try? SMAppService.mainApp.register() } else { try? SMAppService.mainApp.unregister() }
+                        store.objectWillChange.send()
+                    }))
+            } label: {
+                if store.config.pomodoro {
+                    Label("\(store.data.settings.workMinutes)/\(store.data.settings.shortBreakMinutes) min", systemImage: "gearshape")
+                } else {
+                    Label("Settings", systemImage: "gearshape")
+                }
+            }
+            .menuStyle(.borderlessButton).fixedSize()
+            Spacer()
+            Button { store.reload() } label: { Image(systemName: "arrow.clockwise") }.help("Re-read the tasks")
+            Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        }
+        .buttonStyle(.borderless)
+        .padding(10)
+    }
+
+    @ViewBuilder private var pomodoroItems: some View {
                 Picker("Focus", selection: Binding(get: { store.data.settings.workMinutes }, set: { store.setWorkMinutes($0) })) {
                     ForEach([15, 20, 25, 30, 45, 50, 60], id: \.self) { Text("\($0) minutes").tag($0) }
                 }
@@ -82,19 +114,21 @@ struct MainView: View {
                 if store.config.pal {
                     Toggle("Bear bows at start and end of a focus period", isOn: Binding(get: { store.data.settings.palBows }, set: { store.setPalBows($0) }))
                 }
-                Divider()
-                Button("Quadrants...") { showQuadrants = true }
-                Button("Open the data folder") { AppPaths.ensureFolder(); NSWorkspace.shared.open(AppPaths.folder) }
-            } label: {
-                Label("\(store.data.settings.workMinutes)/\(store.data.settings.shortBreakMinutes) min", systemImage: "gearshape")
-            }
-            .menuStyle(.borderlessButton).fixedSize()
-            Spacer()
-            Button { store.reload() } label: { Image(systemName: "arrow.clockwise") }.help("Re-read the tasks")
-            Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
+    /// Posture nudges (config "posture": true): what is next, the bear now, snooze, interval.
+    @ViewBuilder private var postureItems: some View {
+        Text(posture.statusLine)
+        Button("Show the bear now") { posture.showNow() }
+        if posture.isSnoozed {
+            Button("Resume posture nudges") { posture.resume() }
+        } else {
+            Button("Snooze posture nudges 1 hour") { posture.snooze(hours: 1) }
+            Button("Snooze posture nudges until tomorrow") { posture.snoozeUntilTomorrow() }
         }
-        .buttonStyle(.borderless)
-        .padding(10)
+        Picker("Posture nudge every", selection: $posture.intervalMinutes) {
+            ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+        }
     }
 }
 

@@ -9,7 +9,8 @@ final class FocusPanel {
 
     func show() {
         if panel == nil {
-            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 150),
+            let width = FocusView.width
+            let p = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: 150),
                             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
                             backing: .buffered, defer: false)
             p.level = .floating
@@ -23,7 +24,7 @@ final class FocusPanel {
             host.frame = p.contentRect(forFrameRect: p.frame)
             p.contentView = host
             if let screen = NSScreen.main?.visibleFrame {
-                p.setFrameOrigin(NSPoint(x: screen.maxX - 360, y: screen.maxY - 170))
+                p.setFrameOrigin(NSPoint(x: screen.maxX - width - 20, y: screen.maxY - 170))
             }
             panel = p
         }
@@ -37,8 +38,23 @@ struct FocusView: View {
     @EnvironmentObject var store: Store
 
     private var tint: Color { store.phase == .work ? .red : .green }
+    /// 340 points, plus room for the tomato when it is on.
+    @MainActor static var width: CGFloat { Store.shared.config.tomato ? 430 : 340 }
 
     var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            if store.config.tomato {
+                Tomato(mood: .of(store)).frame(width: 82, height: 82).padding(.leading, -2)
+            }
+            details
+        }
+        .padding(14)
+        .frame(width: Self.width, height: 150, alignment: .topLeading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(tint.opacity(store.waitingForNext ? 0.9 : 0.25), lineWidth: store.waitingForNext ? 2 : 1))
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 8, height: 8)
@@ -76,10 +92,6 @@ struct FocusView: View {
                 button("xmark", "Stop focus mode") { store.stopFocus() }
             }
         }
-        .padding(14)
-        .frame(width: 340, height: 150, alignment: .topLeading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(tint.opacity(store.waitingForNext ? 0.9 : 0.25), lineWidth: store.waitingForNext ? 2 : 1))
     }
 
     private func button(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
