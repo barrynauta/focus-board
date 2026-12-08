@@ -28,7 +28,7 @@ Click a task, in Today or in the matrix, to see everything about it: quadrant, n
 
 ### Focus mode
 
-*Start focus* opens a small panel that stays on top of your other windows, with the first task of Today and a Pomodoro timer: 25 minutes of focus, 5 minutes of break, a long break of 15 after four rounds (all adjustable in the gear menu). The dots count the focus periods you did today. The buttons pause, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. A sound marks the end of each focus period and break. The panel never takes the keyboard away from what you are working on.
+*Start focus* opens a small panel that stays on top of your other windows, with the first task of Today and a Pomodoro timer: 25 minutes of focus, 5 minutes of break, a long break of 15 after four rounds (all adjustable in the gear menu). The dots count the focus periods you did today. The buttons pause, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. A sound marks the end of each focus period and break. The panel never takes the keyboard away from what you are working on. A planned block on the Day tab starts the same panel by itself, timed to the block instead of 25 minutes (see [Day](#day-give-your-tasks-a-time)).
 
 The tomato in the panel follows the timer: determined, with a headband, while you focus; a blank look when paused; dozing during a break; cheering when a focus period is done; eyes wide when the break is over.
 
@@ -46,7 +46,15 @@ Two columns side by side. *Today* lists all-day events first, dims what is over 
 
 A timeline of the day, a bit like Structured. On the left the Today tasks that have no time yet: drag one onto the timeline, or click + to put it at the next free half hour. Drag a block to move it, drag its lower edge to make it longer or shorter, right-click for a length, *Focus on this now*, or *Remove from the plan*. Click an empty spot for a block of your own, such as lunch or the gym. Your calendar events stand in their own lane, read only; the *Calendars* menu picks which calendars show (calendars you switch off in the Calendar app still reach other apps, so choose here). The red line is now, the block you are in has an outline, and the top line says how much is planned and how much is still free before 18:00. The arrows plan the next seven days.
 
-Two minutes before a block starts, a small golden bell swings in at the bottom right of the screen, where the bear visits, rings and says what is coming up (click it to send it away). When the block starts, the focus timer starts on the block for its own length (a 30-minute block gives 30 minutes), also for a block you typed yourself; *Done* in the timer ends the block, the stop button just stops the timer. Switch the timer start off under the gear menu, *Start the timer when a block starts*; the bell then says *Now: ...* instead. You also get a macOS notification; for a task block it has a *Start focus* button that starts a Pomodoro on that task. When the block ends a second one asks: *Done*, or *15 minutes more*. Calendar events get no notification from Focus Board, your calendar app already does that. Switch the bell and the notifications off under the gear menu, *Remind me of planned blocks*. macOS asks once for permission to show notifications.
+What happens around a planned block:
+
+- **Two minutes before:** a small golden bell swings in at the bottom right of the screen, where the bear visits, rings and says what is coming up. Click it to send it away.
+- **At the start:** the focus timer opens and starts by itself, for the block's own length (a 30-minute block gives 30 minutes), also for a block you typed yourself. The timer opening is the signal, so there is no second bell. With *Start the timer when a block starts* switched off in the gear menu, the bell says *Now: ...* instead.
+- **During the block:** the checkmark in the timer ends the block as done (a task block ticks its task off too); the cross only stops the timer.
+- **At the end:** the timer stops and the bell says *Time's up*.
+- **macOS notifications:** at the start (a task block gets a *Start focus* button) and at the end (*Done*, or *15 minutes more*). Useful when the screen is locked; macOS asks once for permission, or allow Focus Board under System Settings, Notifications.
+
+Calendar events get none of this, your calendar app already reminds you. *Remind me of planned blocks* in the gear menu switches the bell, the timer start and the notifications off together.
 
 Ticking a task block off ticks the task off on its board, as the circle in Today does. The plan is stored with your other app data; nothing is written to your calendar.
 
@@ -135,7 +143,7 @@ Focus Board is a todo matrix with a Today list at heart; the rest is optional, i
 
 | Field | Default | What |
 |---|---|---|
-| `pomodoro` | `true` | the Pomodoro timer: *Start focus*, the focus panel, focus time per task, the minutes in the gear menu. `false` leaves the matrix, Today and the calendar |
+| `pomodoro` | `true` | the Pomodoro timer: *Start focus*, the focus panel, focus time per task, the minutes in the gear menu. `false` leaves the matrix, Today, the calendar and the Day plan; blocks then get the bell, not the timer |
 | `tomato` | `true` | the tomato in the focus panel |
 | `posture` | `false` | posture nudges, as in [Posture Pal](../posture-pal/): after 20 minutes of active time at the Mac (locked screen, sleep or two minutes away start the count again) the bear steps in at the bottom right, bows and reminds you to sit tall. During a call (camera or microphone in use) it waits. The gear menu shows when the next one comes, and has *Show the bear now*, snooze and the interval |
 | `pal` | `false` | the same bear bows at the start and end of each focus period |
