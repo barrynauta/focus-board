@@ -63,6 +63,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in await Screenshots.run(to: out); exit(0) }
             return
         }
+        if args.contains("--belltest") {
+            // the two-minute bell once, then quit
+            NSApp.setActivationPolicy(.accessory)
+            MainActor.assumeIsolated { BellPresenter.shared.show(text: "Plan the Q1 roadmap with the team\ncoming up in two minutes") }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 9) { exit(0) }
+            return
+        }
         if args.contains("--paltest") {
             NSApp.setActivationPolicy(.accessory)
             MainActor.assumeIsolated { PalPresenter.shared.show(line: PalModel.endLines[0]) }

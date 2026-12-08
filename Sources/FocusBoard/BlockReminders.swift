@@ -14,6 +14,8 @@ final class BlockReminders: NSObject, UNUserNotificationCenterDelegate {
     private var scheduled: [String] = []
     private var lastSignature = ""
     private var asked = false
+    private var announced: Set<UUID> = []
+    private var bellTimer: Timer?
 
     private enum ID {
         static let startTask = "BLOCK_START_TASK", startOwn = "BLOCK_START_OWN", end = "BLOCK_END"
@@ -34,6 +36,25 @@ final class BlockReminders: NSObject, UNUserNotificationCenterDelegate {
         active = true
         lastSignature = ""
         sync()
+        bellTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { _ in
+            MainActor.assumeIsolated { BlockReminders.shared.checkBell() }
+        }
+    }
+
+    /// Two minutes before a block starts: the bell at the bottom right. Waits while the bear visits.
+    func checkBell(now: Date = Date()) {
+        let store = Store.shared
+        guard active, store.data.settings.blockReminders else { return }
+        guard let b = store.data.plan.first(where: {
+            $0.done != true && !announced.contains($0.id)
+                && $0.start.timeIntervalSince(now) <= 120 && $0.start.timeIntervalSince(now) > 0
+        }) else { return }
+        guard !PalPresenter.shared.isShowing, !BellPresenter.shared.isShowing else { return }
+        announced.insert(b.id)
+        let title = b.title.count > 70 ? String(b.title.prefix(67)) + "..." : b.title
+        let mins = Int((b.start.timeIntervalSince(now) / 60).rounded())
+        let when = mins <= 1 ? "in a minute" : "in two minutes"
+        BellPresenter.shared.show(text: "\(title)\ncoming up \(when)")
     }
 
     /// Called after every save; does nothing when the plan did not change.
