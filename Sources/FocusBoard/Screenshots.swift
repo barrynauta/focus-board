@@ -50,6 +50,17 @@ enum Screenshots {
                 }
             }
         }.padding(20).background(Color(white: 0.97)), "tomato", to: out)
+        // the repository's social preview (GitHub: 1280 x 640): the bear and the tomato, nothing else
+        await shoot(ZStack(alignment: .bottom) {
+            LinearGradient(colors: [Color(red: 0.98, green: 0.96, blue: 0.92), Color(red: 0.92, green: 0.89, blue: 0.84)],
+                           startPoint: .top, endPoint: .bottom)
+            HStack(alignment: .bottom, spacing: -18) {
+                // the bear faces left: the tomato on the left, so he looks at it
+                Tomato(mood: .focus, animated: false).frame(width: 136, height: 136).offset(y: -3)
+                PalFigure(bow: 0, tall: 1).scaleEffect(1.12, anchor: .bottom)
+            }
+            .padding(.bottom, 26)
+        }.frame(width: 640, height: 320), "social", to: out)
     }
 
     private static func seedTasks(_ store: Store) {
