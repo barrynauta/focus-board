@@ -22,6 +22,7 @@ struct Sidecar: Codable {
         var palBows = true
         var blockReminders = true
         var blockAutoFocus = true
+        var focusDND = false
 
         init() {}
         init(from decoder: Decoder) throws {
@@ -34,6 +35,7 @@ struct Sidecar: Codable {
             palBows = try c.decodeIfPresent(Bool.self, forKey: .palBows) ?? d.palBows
             blockReminders = try c.decodeIfPresent(Bool.self, forKey: .blockReminders) ?? d.blockReminders
             blockAutoFocus = try c.decodeIfPresent(Bool.self, forKey: .blockAutoFocus) ?? d.blockAutoFocus
+            focusDND = try c.decodeIfPresent(Bool.self, forKey: .focusDND) ?? d.focusDND
         }
     }
     var today: [String] = []          // TodoItem ids, in order
@@ -252,6 +254,7 @@ final class Store: ObservableObject {
         guard config.pomodoro, current != nil else { return }
         blockFocus = nil
         focusing = true
+        if data.settings.focusDND { DoNotDisturb.turnOn() }
         beginPhase(.work)
         FocusPanel.shared.show()
     }
@@ -261,6 +264,7 @@ final class Store: ObservableObject {
         ticker?.invalidate(); ticker = nil
         focusing = false; running = false; waitingForNext = false
         blockFocus = nil
+        DoNotDisturb.turnOff()
         FocusPanel.shared.hide()
         save()
     }
@@ -384,6 +388,7 @@ final class Store: ObservableObject {
         if focusing { logWork(); ticker?.invalidate(); ticker = nil }
         blockFocus = b
         focusing = true
+        if data.settings.focusDND { DoNotDisturb.turnOn() }
         phase = .work
         remaining = max(60, Int(b.end.timeIntervalSinceNow))
         waitingForNext = false
@@ -488,6 +493,12 @@ final class Store: ObservableObject {
     func setPalBows(_ on: Bool) { data.settings.palBows = on; save() }
     func setBlockReminders(_ on: Bool) { data.settings.blockReminders = on; save() }
     func setBlockAutoFocus(_ on: Bool) { data.settings.blockAutoFocus = on; save() }
+    func setFocusDND(_ on: Bool) {
+        data.settings.focusDND = on
+        if on && focusing { DoNotDisturb.turnOn() }
+        if !on { DoNotDisturb.turnOff() }
+        save()
+    }
     func setWorkMinutes(_ m: Int) { data.settings.workMinutes = m; save() }
     func setShortBreak(_ m: Int) { data.settings.shortBreakMinutes = m; save() }
     func setLongBreak(_ m: Int) { data.settings.longBreakMinutes = m; save() }

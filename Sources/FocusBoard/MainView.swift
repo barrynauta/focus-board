@@ -82,6 +82,15 @@ struct MainView: View {
                 Toggle("Remind me of planned blocks", isOn: Binding(get: { store.data.settings.blockReminders },
                                                                     set: { store.setBlockReminders($0) }))
                 if store.config.pomodoro {
+                    if DoNotDisturb.available() {
+                        Toggle("Do Not Disturb while focusing", isOn: Binding(get: { store.data.settings.focusDND },
+                                                                             set: { store.setFocusDND($0) }))
+                    } else {
+                        Button("Do Not Disturb while focusing: make the two shortcuts...") {
+                            NSWorkspace.shared.open(URL(string: "https://github.com/barrynauta/mac-apps/tree/main/focus-board#do-not-disturb-while-focusing")!)
+                            _ = DoNotDisturb.available(refresh: true)
+                        }
+                    }
                     Toggle("Start the timer when a block starts", isOn: Binding(get: { store.data.settings.blockAutoFocus },
                                                                                  set: { store.setBlockAutoFocus($0) }))
                 }

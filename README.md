@@ -36,6 +36,16 @@ The tomato in the panel follows the timer: determined, with a headband, while yo
 
 <img src="docs/focus.png" width="396" alt="Focus panel: the current task and a 24:55 countdown with pause, done, later and stop buttons">
 
+### Do Not Disturb while focusing
+
+Focus Board can switch macOS Do Not Disturb on while the focus timer is open (a Pomodoro or a planned block) and off when you stop, a block ends, or you quit the app. macOS has no way for an app to do that by itself, so it runs two shortcuts that you make once in the Shortcuts app:
+
+1. New shortcut, name it exactly `Focus Board DND on`. Add the action *Set Focus*, set it to *Turn Do Not Disturb On* *Until Turned Off*.
+2. New shortcut `Focus Board DND off`, action *Set Focus*: *Turn Do Not Disturb Off*.
+3. In the gear menu, switch on *Do Not Disturb while focusing* (it appears once both shortcuts exist; give it a few seconds).
+
+You can pick another Focus than Do Not Disturb in the shortcuts, such as *Work*, or let them do more, such as closing Mail. The bear and the bell are Focus Board's own and still show.
+
 ### Calendar: today and the week ahead
 
 Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Day tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event for its location, attendees and notes. macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
