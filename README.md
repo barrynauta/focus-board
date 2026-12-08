@@ -44,7 +44,7 @@ Two columns side by side. *Today* lists all-day events first, dims what is over 
 
 ### Day: give your tasks a time
 
-A timeline of the day, a bit like Structured. On the left the Today tasks that have no time yet: drag one onto the timeline, or click + to put it at the next free half hour. Drag a block to move it, drag its lower edge to make it longer or shorter, right-click for a length, *Focus on this now*, or *Remove from the plan*. Click an empty spot for a block of your own, such as lunch or the gym. Your calendar events stand in their own lane, read only. The red line is now, the block you are in has an outline, and the top line says how much is planned and how much is still free before 18:00. The arrows plan the next seven days.
+A timeline of the day, a bit like Structured. On the left the Today tasks that have no time yet: drag one onto the timeline, or click + to put it at the next free half hour. Drag a block to move it, drag its lower edge to make it longer or shorter, right-click for a length, *Focus on this now*, or *Remove from the plan*. Click an empty spot for a block of your own, such as lunch or the gym. Your calendar events stand in their own lane, read only; the *Calendars* menu picks which calendars show (calendars you switch off in the Calendar app still reach other apps, so choose here). The red line is now, the block you are in has an outline, and the top line says how much is planned and how much is still free before 18:00. The arrows plan the next seven days.
 
 Ticking a task block off ticks the task off on its board, as the circle in Today does. The plan is stored with your other app data; nothing is written to your calendar.
 

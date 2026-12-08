@@ -53,6 +53,7 @@ struct DayPlanView: View {
             if dayOffset != 0 { Button("Today") { dayOffset = 0 }.controlSize(.small) }
             Spacer()
             Text(summary).font(.caption).foregroundStyle(.secondary)
+            if calendar.access == .granted { CalendarsMenu() }
         }
         .padding(.horizontal, 12)
     }

@@ -119,15 +119,7 @@ struct CalendarTab: View {
                 VStack(spacing: 6) {
                     HStack {
                         Spacer()
-                        Menu {
-                            ForEach(model.calendars, id: \.calendarIdentifier) { c in
-                                Toggle(isOn: Binding(get: { !model.hidden.contains(c.calendarIdentifier) },
-                                                     set: { _ in model.toggle(c) })) {
-                                    Text("\(c.title)  (\(c.source.title))")
-                                }
-                            }
-                        } label: { Label("Calendars", systemImage: "calendar") }
-                        .menuStyle(.borderlessButton).fixedSize()
+                        CalendarsMenu()
                         Button { model.reload() } label: { Image(systemName: "arrow.clockwise") }
                             .buttonStyle(.borderless).help("Re-read the calendars")
                     }
@@ -156,6 +148,25 @@ struct CalendarTab: View {
             }
         }
         .onAppear { model.start() }
+    }
+}
+
+/// Which calendars to show, in the Calendar and Day tabs. macOS does not tell other apps which
+/// calendars are switched off in the Calendar app, so Focus Board keeps its own list.
+struct CalendarsMenu: View {
+    @ObservedObject var model = CalendarModel.shared
+
+    var body: some View {
+        Menu {
+            ForEach(model.calendars, id: \.calendarIdentifier) { c in
+                Toggle(isOn: Binding(get: { !model.hidden.contains(c.calendarIdentifier) },
+                                     set: { _ in model.toggle(c) })) {
+                    Text("\(c.title)  (\(c.source.title))")
+                }
+            }
+        } label: { Label("Calendars", systemImage: "calendar") }
+        .menuStyle(.borderlessButton).fixedSize()
+        .help("Choose the calendars Focus Board shows (switching one off in the Calendar app does not reach other apps)")
     }
 }
 
