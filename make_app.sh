@@ -27,7 +27,15 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+# Sign with a local certificate if there is one ("Barry Local Code Signing" in the login keychain, or set
+# SIGN_IDENTITY): macOS ties privacy permissions (calendar) to the signature, and an ad hoc signature changes
+# with every build, so the app would ask again after each rebuild. Without the certificate: ad hoc.
+ID="${SIGN_IDENTITY:-Barry Local Code Signing}"
+if security find-identity -p codesigning | grep -q "\"$ID\""; then
+  codesign --force --sign "$ID" "$APP" >/dev/null
+else
+  codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+fi
 mkdir -p ~/Applications
 # stop a running copy before replacing it, and start the new one afterwards
 was_running=0; pgrep -x FocusBoard >/dev/null && was_running=1
