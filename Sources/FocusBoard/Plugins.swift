@@ -12,7 +12,10 @@ import SwiftUI
 ///      "items": [{"id": "walk", "text": "8,000 steps", "done": false, "detail": "5,210 so far"}]}
 ///
 /// With "items" the card is a checklist: a click on an item runs the plugin again with FOCUSBOARD_ACTION=tick
-/// and FOCUSBOARD_ITEM=<id>, and its output replaces the card. Every field is optional; printing nothing hides the card. The image is a local file: a plugin that shows a
+/// and FOCUSBOARD_ITEM=<id>, and its output replaces the card. "chips" are buttons in a row
+/// ([{"id", "text", "color"}]; a click runs it with FOCUSBOARD_ACTION=choose), and "input" a text field
+/// ({"id", "placeholder", "button", "lines"}; sending runs it with FOCUSBOARD_ACTION=input and the text in
+/// FOCUSBOARD_TEXT). Every field is optional; printing nothing hides the card. The image is a local file: a plugin that shows a
 /// picture from the web downloads it into its cache folder first. It gets FOCUSBOARD_CACHE (a folder of its own
 /// to keep downloads in) and FOCUSBOARD_OPTION_<NAME> for each entry of "options". A plugin that is not in
 /// the folder yet and has a "url" is downloaded from there once. A plugin is a program that runs as you:
@@ -28,6 +31,21 @@ final class Plugins: ObservableObject {
         var image: String?
         var link: String?
         var items: [Item]?
+        var chips: [Chip]?
+        var input: Input?
+
+        struct Chip: Decodable, Equatable {
+            var id: String
+            var text: String
+            var color: String?
+        }
+
+        struct Input: Decodable, Equatable {
+            var id: String
+            var placeholder: String?
+            var button: String?
+            var lines: Int?
+        }
 
         struct Item: Decodable, Equatable {
             var id: String
@@ -71,7 +89,13 @@ final class Plugins: ObservableObject {
             c.items = items
             cards[name] = c
         }
-        run(p, action: item)
+        run(p, action: ("tick", item, nil))
+    }
+
+    /// A click on a chip, or text sent from the card's text field.
+    func act(_ name: String, _ action: String, item: String, text: String? = nil) {
+        guard let p = config.first(where: { $0.name == name }), !running.contains(name) else { return }
+        run(p, action: (action, item, text))
     }
 
     /// Hide a card until tomorrow (it comes back by itself).
@@ -84,11 +108,11 @@ final class Plugins: ObservableObject {
     }
     private static var today: String { ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate]) }
 
-    func run(_ p: AppConfig.PluginConfig, force: Bool = false, action item: String? = nil) {
+    func run(_ p: AppConfig.PluginConfig, force: Bool = false, action: (String, String, String?)? = nil) {
         guard !running.contains(p.name) else { return }
         running.insert(p.name)
         Task.detached {
-            let result = await Self.execute(p, force: force, item: item)
+            let result = await Self.execute(p, force: force, action: action)
             await MainActor.run {
                 let me = Plugins.shared
                 me.running.remove(p.name)
@@ -103,7 +127,7 @@ final class Plugins: ObservableObject {
 
     struct Failure: Error { var message: String }
 
-    private nonisolated static func execute(_ p: AppConfig.PluginConfig, force: Bool, item: String? = nil) async -> Result<Card?, Failure> {
+    private nonisolated static func execute(_ p: AppConfig.PluginConfig, force: Bool, action: (String, String, String?)? = nil) async -> Result<Card?, Failure> {
         let fm = FileManager.default
         try? fm.createDirectory(at: AppPaths.plugins, withIntermediateDirectories: true)
         var script = find(p.name)
@@ -118,7 +142,10 @@ final class Plugins: ObservableObject {
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         env["FOCUSBOARD_CACHE"] = cache.path
         if force { env["FOCUSBOARD_FORCE"] = "1" }
-        if let item { env["FOCUSBOARD_ACTION"] = "tick"; env["FOCUSBOARD_ITEM"] = item }
+        if let (kind, item, text) = action {
+            env["FOCUSBOARD_ACTION"] = kind; env["FOCUSBOARD_ITEM"] = item
+            if let text { env["FOCUSBOARD_TEXT"] = text }
+        }
         for (k, v) in p.options ?? [:] { env["FOCUSBOARD_OPTION_" + k.uppercased().replacingOccurrences(of: "-", with: "_")] = v }
 
         let proc = Process()
@@ -262,9 +289,36 @@ struct PluginCardView: View {
                 }
                 .padding(.top, 4)
             }
+            if image == nil, let chips = card.chips, !chips.isEmpty {
+                ChipRow(spacing: 5) {
+                    ForEach(chips, id: \.id) { c in
+                        Button { Plugins.shared.act(name, "choose", item: c.id) } label: {
+                            Text(c.text).font(.caption)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Self.color(c.color).opacity(0.22), in: Capsule())
+                                .overlay(Capsule().strokeBorder(Self.color(c.color).opacity(0.45), lineWidth: 0.5))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 5)
+            }
+            if image == nil, let input = card.input {
+                CardInput(name: name, input: input).padding(.top, 5)
+            }
         }
         .foregroundStyle(light ? .white : .primary)
         .shadow(color: light ? .black.opacity(0.5) : .clear, radius: 2)
+    }
+
+    static func color(_ name: String?) -> Color {
+        switch name {
+        case "red": .red; case "orange": .orange; case "yellow": .yellow; case "green": .green
+        case "mint": .mint; case "teal": .teal; case "cyan": .cyan; case "blue": .blue
+        case "indigo": .indigo; case "purple": .purple; case "pink": .pink; case "brown": .brown
+        default: .gray
+        }
     }
 
     private var image: NSImage? {
@@ -272,5 +326,58 @@ struct PluginCardView: View {
         if s.hasPrefix("/") || s.hasPrefix("~") { return NSImage(contentsOfFile: NSString(string: s).expandingTildeInPath) }
         if let u = URL(string: s), u.isFileURL { return NSImage(contentsOf: u) }
         return nil
+    }
+}
+
+/// The text field of a plugin card: sending runs the plugin with FOCUSBOARD_ACTION=input.
+struct CardInput: View {
+    var name: String
+    var input: Plugins.Card.Input
+    @State private var text = ""
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            TextField(input.placeholder ?? "", text: $text, axis: .vertical)
+                .textFieldStyle(.roundedBorder).font(.caption)
+                .lineLimit(1...max(1, input.lines ?? 1))
+                .onSubmit { if (input.lines ?? 1) <= 1 { send() } }
+            Button(input.button ?? "Send") { send() }
+                .controlSize(.small)
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .onChange(of: input) { text = "" }
+    }
+
+    private func send() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        Plugins.shared.act(name, "input", item: input.id, text: t)
+        text = ""
+    }
+}
+
+/// Lays chips out in rows, wrapping to the next row when one is full.
+struct ChipRow: Layout {
+    var spacing: CGFloat = 5
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 400
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > 0 && x + s.width > width { x = 0; y += row + spacing; row = 0 }
+            x += s.width + spacing; row = max(row, s.height)
+        }
+        return CGSize(width: width, height: y + row)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
+        for v in subviews {
+            let s = v.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + s.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
+            x += s.width + spacing; row = max(row, s.height)
+        }
     }
 }
