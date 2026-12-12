@@ -8,9 +8,11 @@ import SwiftUI
 /// A plugin is any executable (a shell or Python script, a binary), or a Swift file, which is compiled once
 /// (again when it changes) into its cache folder. It prints one JSON object:
 ///
-///     {"title": "...", "subtitle": "...", "text": "...", "image": "/a/local/file.jpg", "link": "https://..."}
+///     {"title": "...", "subtitle": "...", "text": "...", "image": "/a/local/file.jpg", "link": "https://...",
+///      "items": [{"id": "walk", "text": "8,000 steps", "done": false, "detail": "5,210 so far"}]}
 ///
-/// Every field is optional; printing nothing hides the card. The image is a local file: a plugin that shows a
+/// With "items" the card is a checklist: a click on an item runs the plugin again with FOCUSBOARD_ACTION=tick
+/// and FOCUSBOARD_ITEM=<id>, and its output replaces the card. Every field is optional; printing nothing hides the card. The image is a local file: a plugin that shows a
 /// picture from the web downloads it into its cache folder first. It gets FOCUSBOARD_CACHE (a folder of its own
 /// to keep downloads in) and FOCUSBOARD_OPTION_<NAME> for each entry of "options". A plugin that is not in
 /// the folder yet and has a "url" is downloaded from there once. A plugin is a program that runs as you:
@@ -25,6 +27,14 @@ final class Plugins: ObservableObject {
         var text: String?
         var image: String?
         var link: String?
+        var items: [Item]?
+
+        struct Item: Decodable, Equatable {
+            var id: String
+            var text: String
+            var done: Bool?
+            var detail: String?
+        }
     }
 
     @Published private(set) var cards: [String: Card] = [:]
@@ -53,6 +63,17 @@ final class Plugins: ObservableObject {
 
     func refresh(_ name: String) { if let p = config.first(where: { $0.name == name }) { run(p, force: true) } }
 
+    /// A click on a checklist item: flip it on screen at once, then let the plugin decide (its card replaces ours).
+    func tick(_ name: String, item: String) {
+        guard let p = config.first(where: { $0.name == name }), !running.contains(name) else { return }
+        if var c = cards[name], var items = c.items, let i = items.firstIndex(where: { $0.id == item }) {
+            items[i].done = !(items[i].done ?? false)
+            c.items = items
+            cards[name] = c
+        }
+        run(p, action: item)
+    }
+
     /// Hide a card until tomorrow (it comes back by itself).
     func hideToday(_ name: String) {
         UserDefaults.standard.set(Self.today, forKey: "plugin.hidden.\(name)")
@@ -63,11 +84,11 @@ final class Plugins: ObservableObject {
     }
     private static var today: String { ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate]) }
 
-    func run(_ p: AppConfig.PluginConfig, force: Bool = false) {
+    func run(_ p: AppConfig.PluginConfig, force: Bool = false, action item: String? = nil) {
         guard !running.contains(p.name) else { return }
         running.insert(p.name)
         Task.detached {
-            let result = await Self.execute(p, force: force)
+            let result = await Self.execute(p, force: force, item: item)
             await MainActor.run {
                 let me = Plugins.shared
                 me.running.remove(p.name)
@@ -82,7 +103,7 @@ final class Plugins: ObservableObject {
 
     struct Failure: Error { var message: String }
 
-    private nonisolated static func execute(_ p: AppConfig.PluginConfig, force: Bool) async -> Result<Card?, Failure> {
+    private nonisolated static func execute(_ p: AppConfig.PluginConfig, force: Bool, item: String? = nil) async -> Result<Card?, Failure> {
         let fm = FileManager.default
         try? fm.createDirectory(at: AppPaths.plugins, withIntermediateDirectories: true)
         var script = find(p.name)
@@ -97,6 +118,7 @@ final class Plugins: ObservableObject {
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         env["FOCUSBOARD_CACHE"] = cache.path
         if force { env["FOCUSBOARD_FORCE"] = "1" }
+        if let item { env["FOCUSBOARD_ACTION"] = "tick"; env["FOCUSBOARD_ITEM"] = item }
         for (k, v) in p.options ?? [:] { env["FOCUSBOARD_OPTION_" + k.uppercased().replacingOccurrences(of: "-", with: "_")] = v }
 
         let proc = Process()
@@ -221,6 +243,25 @@ struct PluginCardView: View {
             if let t = card.title { Text(t).font(.callout.weight(.semibold)).lineLimit(2) }
             if let s = card.subtitle { Text(s).font(.caption2).lineLimit(1).opacity(0.85) }
             if image == nil, let x = card.text { Text(x).font(.caption).lineLimit(4).foregroundStyle(.secondary) }
+            if image == nil, let items = card.items, !items.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(items, id: \.id) { it in
+                        Button { Plugins.shared.tick(name, item: it.id) } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Image(systemName: it.done == true ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(it.done == true ? Color.green : Color.secondary)
+                                Text(it.text).font(.caption).strikethrough(it.done == true, color: .secondary)
+                                    .foregroundStyle(it.done == true ? .secondary : .primary).lineLimit(1)
+                                if let d = it.detail { Text(d).font(.caption2).foregroundStyle(.tertiary).lineLimit(1) }
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 4)
+            }
         }
         .foregroundStyle(light ? .white : .primary)
         .shadow(color: light ? .black.opacity(0.5) : .clear, radius: 2)

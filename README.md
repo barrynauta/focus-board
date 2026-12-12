@@ -166,10 +166,11 @@ With `posture` on you don't need the separate Posture Pal app; run one of the tw
 
 ## Plugins
 
-A plugin is a small program that Focus Board runs now and then and shows as a card at the top of the Today tab. Two come with it:
+A plugin is a small program that Focus Board runs now and then and shows as a card at the top of the Today tab. Three come with it:
 
 - [`plugins/photos-of-the-day.swift`](plugins/photos-of-the-day.swift): a picture from your own Photos library. A photo taken on this day in an earlier year ("7 years ago today"), else one of your favourites, else any photo; screenshots skipped, wide photos and favourites first. macOS asks once whether Focus Board may read your photos; nothing leaves your Mac. Options: `album` (only photos from that album), `pick` (`on-this-day`, `favourites` or `any`). Refresh picks another one.
 - [`plugins/daily-image.sh`](plugins/daily-image.sh): the Wikimedia Commons picture of the day (free, no account or key; once a day it fetches the picture and keeps it on your Mac).
+- [`plugins/challenge.py`](plugins/challenge.py): a habit challenge as a checklist. A challenge has phases (say three months), each adding habits to the daily list; tick them on the card, which shows the day, the phase and your streak of complete days. The first run writes an example challenge to the plugin's cache folder; edit it, or point the `file` option at your own. Option `source` hands the list to another program instead (run as `<source> card`, and `<source> tap <id>` on a click), for a list that ticks itself from your own data.
 
 Click a card to open its link (the picture's page, or your photo full size in Preview); right-click to refresh it or hide it until tomorrow.
 
@@ -199,6 +200,8 @@ Only plugins listed in `config.json` run; a file in the plugins folder does noth
 {"title": "Waterfall above the Panixersee", "subtitle": "Picture of the day · CC BY-SA 4.0",
  "text": "shown when there is no image", "image": "/a/local/file.jpg", "link": "https://..."}
 ```
+
+A text card can also be a checklist: add `"items": [{"id": "walk", "text": "8,000 steps", "done": false, "detail": "5,210 so far"}]` (`done` and `detail` optional). A click on an item ticks it on screen at once and runs the plugin again with `FOCUSBOARD_ACTION=tick` and `FOCUSBOARD_ITEM=<id>`; the card it prints then replaces the old one, so the plugin decides what a click means.
 
 With an `image` the card is a picture with the title over it; without one it is a text card. The image must be a local file: download it into the folder in `FOCUSBOARD_CACHE`, which is the plugin's own (`plugin-cache/<name>/` in the data folder) and also its working directory. `FOCUSBOARD_FORCE=1` means the user asked for a refresh. Printing nothing hides the card; a non-zero exit or output that is not JSON keeps the last card and logs the error (Console.app, process FocusBoard). A run that takes longer than 60 seconds is stopped.
 
