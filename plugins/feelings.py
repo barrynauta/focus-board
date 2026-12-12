@@ -6,6 +6,9 @@ Tap a family (mad, sad, scared, joyful, powerful, peaceful), then a word, then h
 longer entry. The card shows this week's tally of good and hard feelings, never what you wrote.
 
 Options (config.json, "options"):
+  model    "willcox" (default): Gloria Willcox's Feeling Wheel, families and words, then how strong.
+           "plutchik": Robert Plutchik's wheel of emotions, where the ring already says how strong
+           (strong in the middle, mild outside), with the pairs ("love", "awe") around it.
   folder   where to keep the log when no command is set: feelings-YYYY-MM.md and journal-YYYY-MM.md
            (default: the plugin's cache folder). Plain markdown, one line per entry.
   felt     instead: a command that keeps a feeling. The sentence ("quite frustrated about the
@@ -34,7 +37,8 @@ TALLY = CACHE / "tally.json"
 ACTION = os.environ.get("FOCUSBOARD_ACTION", "")
 ITEM = os.environ.get("FOCUSBOARD_ITEM", "")
 TEXT = os.environ.get("FOCUSBOARD_TEXT", "").strip()
-OPT = {k: os.environ.get("FOCUSBOARD_OPTION_" + k.upper(), "") for k in ("folder", "felt", "journal")}
+OPT = {k: os.environ.get("FOCUSBOARD_OPTION_" + k.upper(), "") for k in ("folder", "felt", "journal", "model")}
+MODEL = "plutchik" if OPT["model"].lower() == "plutchik" else "willcox"
 
 WHEEL = {
     "mad": ("red", ["hurt", "hostile", "angry", "critical", "frustrated", "irritated", "annoyed",
@@ -50,7 +54,62 @@ WHEEL = {
     "peaceful": ("green", ["content", "thoughtful", "trusting", "loving", "relieved", "calm",
                            "relaxed", "grateful", "serene", "nurturing"]),
 }
-HARD = {"mad", "sad", "scared"}
+HARD = {"mad", "sad", "scared", "fear", "sadness", "disgust", "anger", "hard"}
+HEX = {"mad": "#D9534F", "sad": "#5B7DB1", "scared": "#8E6BB8", "joyful": "#E9C046",
+       "powerful": "#E58E3A", "peaceful": "#6DAA6A"}
+
+# Plutchik: eight primaries clockwise from the top, each (strong, basic, mild) with its colours
+PLUTCHIK = [
+    ("joy", ("ecstasy", "joy", "serenity"), ("#C39A2F", "#EBC24E", "#FBEF7A")),
+    ("trust", ("admiration", "trust", "acceptance"), ("#5E9447", "#8DC176", "#BDEEA0")),
+    ("fear", ("terror", "fear", "apprehension"), ("#5F4689", "#9479BB", "#BFA3E6")),
+    ("surprise", ("amazement", "surprise", "distraction"), ("#A8753A", "#DFA866", "#F5D392")),
+    ("sadness", ("grief", "sadness", "pensiveness"), ("#3D5E91", "#6A8EC2", "#95BBEB")),
+    ("disgust", ("loathing", "disgust", "boredom"), ("#3D5E2C", "#6A8E53", "#96BA7F")),
+    ("anger", ("rage", "anger", "annoyance"), ("#933A27", "#C86A50", "#EE937B")),
+    ("anticipation", ("vigilance", "anticipation", "interest"), ("#4E8E85", "#7ABCB3", "#A6E8DE")),
+]
+# primary dyads, between two neighbours (good, hard or neither for the week's tally)
+DYADS = [("love", "#BCC35F", "good"), ("submission", "#8E9C95", ""), ("awe", "#B98E8E", ""),
+         ("disapproval", "#A09A8E", "hard"), ("remorse", "#678C87", "hard"), ("contempt", "#8E7750", "hard"),
+         ("aggressiveness", "#9A8F80", "hard"), ("optimism", "#AEBE7A", "good")]
+SECONDARY = [("hope", "#82C095", "good"), ("guilt", "#C2A07E", "hard"), ("curiosity", "#B7B56E", "good"),
+             ("despair", "#7F7FBF", "hard"), ("unbelief", "#9A9660", ""), ("envy", "#9A7A86", "hard"),
+             ("cynicism", "#6EA585", "hard"), ("pride", "#D9984E", "good")]
+
+
+def lighter(hex_: str, f: float = 0.45) -> str:
+    r, g, b = (int(hex_[i:i + 2], 16) for i in (1, 3, 5))
+    return "#%02X%02X%02X" % tuple(int(v + (255 - v) * f) for v in (r, g, b))
+
+
+def wheel() -> dict:
+    """The wheel the app draws: rings from the centre out, angles in degrees from the top."""
+    if MODEL == "plutchik":
+        rings = []
+        for k, (inner, outer, fs) in enumerate(((0.17, 0.40, 10), (0.40, 0.62, 10.5), (0.62, 0.82, 9.5))):
+            rings.append({"inner": inner, "outer": outer, "fontSize": fs, "segments": [
+                {"id": f"pick:{fam}:{words[k]}", "text": words[k].capitalize(), "color": cols[k],
+                 "from": i * 45 - 22.5, "to": i * 45 + 22.5} for i, (fam, words, cols) in enumerate(PLUTCHIK)]})
+        rings.append({"inner": 0.82, "outer": 1.0, "fontSize": 9, "segments": [
+            {"id": f"pick:{tone or 'pair'}:{w}", "text": w.capitalize(), "color": c, "from": i * 45, "to": i * 45 + 45}
+            for i, (w, c, tone) in enumerate(DYADS)]})
+        return {"button": "Open the wheel", "title": "Pick an emotion", "center": "tap a wedge", "rings": rings,
+                "chipsTitle": "Secondary pairs", "chips": [{"id": f"pick:{tone or 'pair'}:{w}", "text": w.capitalize(),
+                                                            "color": c} for w, c, tone in SECONDARY]}
+    total = sum(len(w) + 1 for _, w in WHEEL.values())
+    inner, outer, a = [], [], 0.0
+    for fam, (_, words) in WHEEL.items():
+        span = 360 * (len(words) + 1) / total
+        inner.append({"id": f"pick:{fam}:{fam}", "text": fam.capitalize(), "color": HEX[fam], "from": a, "to": a + span})
+        step = span / len(words)
+        for j, w in enumerate(words):
+            outer.append({"id": f"pick:{fam}:{w}", "text": w, "color": lighter(HEX[fam]),
+                          "from": a + j * step, "to": a + (j + 1) * step})
+        a += span
+    return {"button": "Open the wheel", "title": "How do you feel?", "center": "tap a word",
+            "rings": [{"inner": 0.16, "outer": 0.45, "fontSize": 11, "segments": inner},
+                      {"inner": 0.45, "outer": 1.0, "fontSize": 8.5, "segments": outer}]}
 INTENSITY = ["a bit", "quite", "very", "deeply"]
 IDLE_RESET = timedelta(minutes=30)
 
@@ -115,6 +174,8 @@ def kept(out: str) -> bool:
 def count(family: str) -> None:
     t = load(TALLY, {})
     day = t.setdefault(date.today().isoformat(), {"good": 0, "hard": 0})
+    if family in ("pair", "", "surprise"):
+        return  # neither good nor hard, e.g. surprise or awe
     day["hard" if family in HARD else "good"] += 1
     TALLY.write_text(json.dumps(t))
 
@@ -135,10 +196,16 @@ def handle(state: dict) -> dict:
         if ITEM == "done":
             return {"step": "home"}
         if ITEM == "back":
-            back = {"family": "home", "intensity": "family", "about": "intensity", "journal": "home"}
+            back = {"family": "home", "intensity": "home", "about": "home" if MODEL == "plutchik" else "intensity",
+                    "journal": "home"}
             return {**state, "step": back.get(step, "home")}
         if ITEM == "journal":
             return {"step": "journal"}
+        if ITEM.startswith("pick:"):
+            _, fam, word = ITEM.split(":", 2)
+            if MODEL == "plutchik":  # the ring already says how strong
+                return {"step": "about", "family": fam, "word": word, "intensity": ""}
+            return {"step": "intensity", "family": fam, "word": word}
         if ITEM.startswith("fam:"):
             return {"step": "family", "family": ITEM[4:]}
         if ITEM.startswith("word:"):
@@ -146,10 +213,10 @@ def handle(state: dict) -> dict:
         if ITEM.startswith("int:"):
             return {**state, "step": "about", "intensity": ITEM[4:]}
         if ITEM == "skip" and step == "about":
-            return keep(state, f"{state['intensity']} {state['word']}")
+            return keep(state, f"{state['intensity']} {state['word']}".strip())
     if ACTION == "input" and TEXT:
         if ITEM == "about" and step == "about":
-            return keep(state, f"{state['intensity']} {state['word']} about {TEXT}")
+            return keep(state, f"{state['intensity']} {state['word']} about {TEXT}".strip())
         if ITEM == "answer" and step == "result":
             return keep(state, f"{state['sentence']} ({TEXT})")
         if ITEM == "journal" and step == "journal":
@@ -180,8 +247,8 @@ def card(state: dict) -> dict:
             count(state.get("family", ""))
         save(state)
     if step in ("home",):
-        return {"title": "How do you feel?", "subtitle": week_line(),
-                "chips": [chip(f"fam:{f}", f, c) for f, (c, _) in WHEEL.items()] + [chip("journal", "Journal")]}
+        return {"title": "How do you feel?", "subtitle": week_line(), "wheel": wheel(),
+                "chips": [chip("journal", "Journal")]}
     if step == "family":
         f = state["family"]
         c, words = WHEEL[f]
@@ -192,7 +259,7 @@ def card(state: dict) -> dict:
         return {"title": f"How {state['word']}?", "subtitle": "a bit passes, deeply you will remember",
                 "chips": [chip(f"int:{i}", f"{i} {state['word']}", c) for i in INTENSITY] + [chip("back", "Back")]}
     if step == "about":
-        return {"title": f"{state['intensity'].capitalize()} {state['word']}", "subtitle": "About what, or whom?",
+        return {"title": f"{state['intensity']} {state['word']}".strip().capitalize(), "subtitle": "About what, or whom?",
                 "input": {"id": "about", "placeholder": "the meeting, a call, the walk ...", "button": "Keep"},
                 "chips": [chip("skip", "Keep without"), chip("back", "Back")]}
     if step == "journal":

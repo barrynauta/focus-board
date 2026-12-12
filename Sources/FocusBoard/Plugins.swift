@@ -33,6 +33,34 @@ final class Plugins: ObservableObject {
         var items: [Item]?
         var chips: [Chip]?
         var input: Input?
+        var wheel: Wheel?
+
+        /// A wheel to pick from, drawn by the app in a sheet: rings from the centre out, each with
+        /// segments at their own angles (degrees, 0 at the top, clockwise). A click runs the plugin with
+        /// FOCUSBOARD_ACTION=choose and the segment's id; "chips" below the wheel do the same.
+        struct Wheel: Decodable, Equatable {
+            var button: String?
+            var title: String?
+            var center: String?
+            var rings: [Ring]
+            var chips: [Chip]?
+            var chipsTitle: String?
+
+            struct Ring: Decodable, Equatable {
+                var inner: Double
+                var outer: Double
+                var fontSize: Double?
+                var segments: [Segment]
+            }
+
+            struct Segment: Decodable, Equatable {
+                var id: String
+                var text: String
+                var color: String?
+                var from: Double
+                var to: Double
+            }
+        }
 
         struct Chip: Decodable, Equatable {
             var id: String
@@ -235,6 +263,7 @@ struct PluginCards: View {
 struct PluginCardView: View {
     var name: String
     var card: Plugins.Card
+    @State private var showWheel = false
 
     var body: some View {
         Group {
@@ -304,6 +333,22 @@ struct PluginCardView: View {
                 }
                 .padding(.top, 5)
             }
+            if image == nil, let wheel = card.wheel {
+                Button { showWheel = true } label: {
+                    Label(wheel.button ?? "Open the wheel", systemImage: "circle.circle")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain).padding(.top, 5)
+                .sheet(isPresented: $showWheel) {
+                    WheelSheet(wheel: wheel) { id in
+                        showWheel = false
+                        Plugins.shared.act(name, "choose", item: id)
+                    } cancel: { showWheel = false }
+                }
+            }
             if image == nil, let input = card.input {
                 CardInput(name: name, input: input).padding(.top, 5)
             }
@@ -313,7 +358,10 @@ struct PluginCardView: View {
     }
 
     static func color(_ name: String?) -> Color {
-        switch name {
+        if let n = name, n.hasPrefix("#"), n.count == 7, let v = UInt32(n.dropFirst(), radix: 16) {
+            return Color(red: Double(v >> 16 & 0xFF) / 255, green: Double(v >> 8 & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+        }
+        return switch name {
         case "red": .red; case "orange": .orange; case "yellow": .yellow; case "green": .green
         case "mint": .mint; case "teal": .teal; case "cyan": .cyan; case "blue": .blue
         case "indigo": .indigo; case "purple": .purple; case "pink": .pink; case "brown": .brown
@@ -379,5 +427,136 @@ struct ChipRow: Layout {
             v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
             x += s.width + spacing; row = max(row, s.height)
         }
+    }
+}
+
+/// The sheet with a plugin's wheel: hover lights a segment, a click picks it.
+struct WheelSheet: View {
+    var wheel: Plugins.Card.Wheel
+    var pick: (String) -> Void
+    var cancel: () -> Void
+    @State private var hover: String?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(wheel.title ?? "Pick one").font(.headline)
+                Spacer()
+                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).controlSize(.small)
+            }
+            GeometryReader { geo in
+                let size = geo.size
+                Canvas { ctx, size in draw(&ctx, size) }
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let p): hover = hit(p, size)
+                        case .ended: hover = nil
+                        }
+                    }
+                    .onTapGesture(coordinateSpace: .local) { p in if let id = hit(p, size) { pick(id) } }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            if let chips = wheel.chips, !chips.isEmpty {
+                if let t = wheel.chipsTitle { Text(t).font(.caption2).foregroundStyle(.secondary) }
+                ChipRow(spacing: 5) {
+                    ForEach(chips, id: \.id) { c in
+                        Button { pick(c.id) } label: {
+                            Text(c.text).font(.caption.weight(.medium))
+                                .padding(.horizontal, 9).padding(.vertical, 3)
+                                .background(PluginCardView.color(c.color).opacity(0.75), in: Capsule())
+                                .foregroundStyle(WheelSheet.textColor(c.color))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 430, height: wheel.chips?.isEmpty == false ? 560 : 500)
+    }
+
+    private func point(_ c: CGPoint, _ r: Double, _ deg: Double) -> CGPoint {
+        let a = deg * .pi / 180
+        return CGPoint(x: c.x + r * sin(a), y: c.y - r * cos(a))
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, _ size: CGSize) {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2), R = min(size.width, size.height) / 2 - 2
+        for ring in wheel.rings {
+            for seg in ring.segments {
+                var path = Path()
+                let steps = max(2, Int((seg.to - seg.from) / 2))
+                for i in 0...steps { let d = seg.from + (seg.to - seg.from) * Double(i) / Double(steps)
+                    i == 0 ? path.move(to: point(c, R * ring.outer, d)) : path.addLine(to: point(c, R * ring.outer, d)) }
+                for i in (0...steps).reversed() { let d = seg.from + (seg.to - seg.from) * Double(i) / Double(steps)
+                    path.addLine(to: point(c, R * ring.inner, d)) }
+                path.closeSubpath()
+                let lit = hover == seg.id
+                ctx.fill(path, with: .color(PluginCardView.color(seg.color).opacity(lit ? 1 : 0.88)))
+                ctx.stroke(path, with: .color(.white.opacity(0.9)), lineWidth: lit ? 2.5 : 1.2)
+                let label = Text(seg.text).font(.system(size: ring.fontSize ?? 10, weight: lit ? .bold : .medium))
+                    .foregroundColor(Self.textColor(seg.color))
+                let mid = (seg.from + seg.to) / 2, rMid = R * (ring.inner + ring.outer) / 2
+                let arc = rMid * (seg.to - seg.from) * .pi / 180 * 0.9, thick = R * (ring.outer - ring.inner) * 0.9
+                let deg = { let m = mid.truncatingRemainder(dividingBy: 360); return m < 0 ? m + 360 : m }()
+                // along the ring when it fits there, else along the radius; shrink to the larger room if needed
+                var fs = ring.fontSize ?? 10
+                var resolved = ctx.resolve(label)
+                var w = resolved.measure(in: CGSize(width: 600, height: 60)).width
+                let radial = w > arc && thick > arc
+                let room = radial ? thick : arc
+                if w > room {
+                    fs = max(7, fs * room / w)
+                    resolved = ctx.resolve(Text(seg.text).font(.system(size: fs, weight: lit ? .bold : .medium))
+                        .foregroundColor(Self.textColor(seg.color)))
+                    w = resolved.measure(in: CGSize(width: 600, height: 60)).width
+                }
+                var t = ctx
+                let p = point(c, rMid, mid)
+                t.translateBy(x: p.x, y: p.y)
+                if radial {
+                    t.rotate(by: .degrees(deg <= 180 ? deg - 90 : deg + 90))  // never upside down
+                } else {
+                    t.rotate(by: .degrees(deg > 90 && deg < 270 ? deg - 180 : deg))
+                }
+                t.draw(resolved, at: .zero)
+            }
+        }
+        let inner = (wheel.rings.map(\.inner).min() ?? 0.15) * R
+        if inner > 4 {
+            let hole = Path(ellipseIn: CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2))
+            ctx.fill(hole, with: .color(Color(nsColor: .windowBackgroundColor)))
+            ctx.stroke(hole, with: .color(.gray.opacity(0.3)), lineWidth: 1)
+            if let t = wheel.center {
+                let name = hover.flatMap { id in wheel.rings.flatMap(\.segments).first { $0.id == id }?.text }
+                ctx.draw(Text(name ?? t).font(.system(size: 10, weight: name == nil ? .regular : .semibold))
+                    .foregroundColor(name == nil ? .secondary : .primary), at: c)
+            }
+        }
+    }
+
+    private func hit(_ p: CGPoint, _ size: CGSize) -> String? {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2), R = min(size.width, size.height) / 2 - 2
+        let dx = p.x - c.x, dy = p.y - c.y
+        let f = hypot(dx, dy) / R
+        var a = atan2(dx, -dy) * 180 / .pi
+        if a < 0 { a += 360 }
+        for ring in wheel.rings where f >= ring.inner && f < ring.outer {
+            for seg in ring.segments {
+                let span = seg.to - seg.from
+                let off = (a - seg.from).truncatingRemainder(dividingBy: 360)
+                if (off < 0 ? off + 360 : off) < span { return seg.id }
+            }
+        }
+        return nil
+    }
+
+    /// Dark text on light colours, white on dark ones.
+    static func textColor(_ name: String?) -> Color {
+        guard let n = name, n.hasPrefix("#"), n.count == 7, let v = UInt32(n.dropFirst(), radix: 16) else { return .primary }
+        let l = 0.299 * Double(v >> 16 & 0xFF) + 0.587 * Double(v >> 8 & 0xFF) + 0.114 * Double(v & 0xFF)
+        return l > 150 ? Color.black.opacity(0.85) : .white
     }
 }
