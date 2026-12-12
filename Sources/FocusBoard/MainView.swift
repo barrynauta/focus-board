@@ -41,6 +41,7 @@ struct MainView: View {
             footer
         }
         .frame(width: tab == 0 ? 440 : 680, height: tab == 0 ? 600 : tab == 3 ? 760 : 700)
+        .background(WindowFit(size: CGSize(width: tab == 0 ? 440 : 680, height: tab == 0 ? 600 : tab == 3 ? 760 : 700)))
         .onAppear { store.reload() }
         .sheet(isPresented: $showQuadrants) { QuadrantSettings().environmentObject(store) }
     }
@@ -625,5 +626,38 @@ struct QuadrantSettings: View {
         .padding(16)
         .frame(width: 520)
         .onAppear { defs = store.config.quadrants + store.config.folded }
+    }
+}
+
+/// The menu-bar window does not always shrink when the tab changes size (Today is narrower than the
+/// other tabs), which left the Today content floating in a larger see-through window. This sets the
+/// window to the content size whenever the size changes or the window opens, keeping its top edge.
+struct WindowFit: NSViewRepresentable {
+    var size: CGSize
+
+    final class Probe: NSView {
+        var size: CGSize = .zero
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self.map { WindowFit.fit($0.window, $0.size) } }
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe { let p = Probe(); p.size = size; return p }
+
+    func updateNSView(_ p: Probe, context: Context) {
+        p.size = size
+        DispatchQueue.main.async { WindowFit.fit(p.window, size) }
+    }
+
+    static func fit(_ w: NSWindow?, _ size: CGSize) {
+        guard let w, size.width > 0 else { return }
+        let now = w.contentRect(forFrameRect: w.frame).size
+        guard abs(now.width - size.width) > 1 || abs(now.height - size.height) > 1 else { return }
+        var f = w.frameRect(forContentRect: NSRect(origin: .zero, size: size))
+        f.origin.x = w.frame.midX - f.width / 2
+        f.origin.y = w.frame.maxY - f.height
+        if let s = w.screen?.visibleFrame { f.origin.x = min(max(f.origin.x, s.minX + 4), s.maxX - f.width - 4) }
+        w.setFrame(f, display: true)
     }
 }
