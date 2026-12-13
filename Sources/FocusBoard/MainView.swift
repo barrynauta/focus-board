@@ -265,6 +265,15 @@ struct BoardsView: View {
             }
         }
         .padding(.bottom, 8)
+        // an empty grid with tasks folded away below it looks like an empty board: open "More" then
+        .onAppear { openFoldedIfGridEmpty() }
+        .onChange(of: boardID) { openFoldedIfGridEmpty() }
+    }
+
+    private func openFoldedIfGridEmpty() {
+        let folded = Set(store.config.folded.map(\.id))
+        let hidden = items.filter { folded.contains($0.quadrant) }.count
+        if hidden > 0 && hidden == items.count { showHidden = true }
     }
 }
 
