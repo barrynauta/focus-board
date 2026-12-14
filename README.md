@@ -48,7 +48,7 @@ You can pick another Focus than Do Not Disturb in the shortcuts, such as *Work*,
 
 ### Calendar: today and the week ahead
 
-Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Day tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event for its location, attendees and notes. macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
+Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Day tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event to open it in the Calendar app; right-click for its location, attendees and notes here (also on the Day tab). macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
 
 <img src="docs/calendar.png" width="736" alt="Calendar: today's events with a now-line at 13:40 next to the coming seven days">
 

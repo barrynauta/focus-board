@@ -299,9 +299,13 @@ private struct EventBlock: View {
         .padding(3)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(c.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
-        .onTapGesture { showDetail = true }
+        .onTapGesture { if !openInCalendar(event) { showDetail = true } }
+        .contextMenu {
+            Button("Open in Calendar") { _ = openInCalendar(event) }
+            Button("Details") { showDetail = true }
+        }
         .popover(isPresented: $showDetail, arrowEdge: .leading) { EventDetail(event: event) }
-        .help("From your calendar, read only")
+        .help("From your calendar, read only: click to open in Calendar, right-click for details")
     }
 }
 
