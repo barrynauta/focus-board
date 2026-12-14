@@ -286,7 +286,7 @@ private struct QuadrantCell: View {
     @State private var dropTarget = false
 
     var body: some View {
-        let group = items.filter { $0.quadrant == quadrant.id }
+        let group = sortedByDue(items.filter { $0.quadrant == quadrant.id })
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text(quadrant.name).font(.subheadline.weight(.semibold))

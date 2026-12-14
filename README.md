@@ -8,7 +8,7 @@ A macOS menu-bar app to work through the day one task at a time. Click the check
 
 Every task sits in one of four quadrants. By default they are the classic Eisenhower ones: **Do** (urgent and important), **Schedule** (important, not urgent), **Delegate** (urgent, not important) and **Delete** (neither). Rename and recolour them under the gear menu, *Quadrants...*.
 
-Type a task in the bar at the top and pick its quadrant. Drag a task onto another quadrant (also the folded ones under *More*) to move it. Right-click a task to move it, tick it off, or put it on Today; the sun button does the last one too. Tasks with a filled sun are already on Today.
+Each quadrant lists tasks in flight first, then by due date (the leading date such as "Mon 14 Dec", or a "(due 2026-12-24)"), overdue on top, then the undated ones in file order. Type a task in the bar at the top and pick its quadrant. Drag a task onto another quadrant (also the folded ones under *More*) to move it. Right-click a task to move it, tick it off, or put it on Today; the sun button does the last one too. Tasks with a filled sun are already on Today.
 
 <img src="docs/matrix.png" width="736" alt="The matrix with the four classic quadrants and a few tasks in each">
 

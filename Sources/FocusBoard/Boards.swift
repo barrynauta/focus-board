@@ -55,6 +55,59 @@ struct TodoItem: Identifiable, Hashable {
     }
 }
 
+extension TodoItem {
+    /// Due date for sorting (14 Dec 2026): from the leading date ("Mon 14 Dec", "Mon 4 Jan 2027", "Today",
+    /// "This week", ...) or else a "(due 2026-12-24)" on the line. A date without a year takes the year in which
+    /// the weekday fits, nearest to today. "Someday" and lines without a date give nil.
+    var dueDate: Date? {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        if let w = when {
+            switch w {
+            case "Today": return today
+            case "Tomorrow": return cal.date(byAdding: .day, value: 1, to: today)
+            case "This week", "Next week":
+                let end = cal.dateInterval(of: .weekOfYear, for: today)?.end ?? today
+                return cal.date(byAdding: .day, value: w == "This week" ? -1 : 6, to: end)
+            case "Someday": return nil
+            default:
+                let parts = w.split(separator: " ").map(String.init)   // ["Mon", "14", "Dec", "2027"?]
+                if parts.count >= 3, let d = Int(parts[1]) {
+                    let fmt = DateFormatter(); fmt.locale = Locale(identifier: "en_US_POSIX")
+                    fmt.dateFormat = "d MMM yyyy"
+                    if parts.count >= 4, let y = Int(parts[3]) { return fmt.date(from: "\(d) \(parts[2]) \(y)") }
+                    let year = cal.component(.year, from: today)
+                    let cands = [year - 1, year, year + 1].compactMap { fmt.date(from: "\(d) \(parts[2]) \($0)") }
+                    let wd = String(parts[0].prefix(3))
+                    fmt.dateFormat = "EEE"
+                    let fitting = cands.filter { fmt.string(from: $0) == wd }
+                    return (fitting.isEmpty ? cands : fitting).min { abs($0.timeIntervalSince(today)) < abs($1.timeIntervalSince(today)) }
+                }
+            }
+        }
+        if let r = raw.range(of: #"\(due (\d{4}-\d{2}-\d{2})"#, options: .regularExpression) {
+            let s = raw[r].dropFirst(5)
+            let fmt = DateFormatter(); fmt.locale = Locale(identifier: "en_US_POSIX"); fmt.dateFormat = "yyyy-MM-dd"
+            return fmt.date(from: String(s.prefix(10)))
+        }
+        return nil
+    }
+}
+
+/// Order inside a quadrant: in flight first, then by due date (earliest, so overdue, on top), then the
+/// undated ones in file order.
+func sortedByDue(_ items: [TodoItem]) -> [TodoItem] {
+    items.enumerated().sorted { a, b in
+        if a.element.inFlight != b.element.inFlight { return a.element.inFlight }
+        switch (a.element.dueDate, b.element.dueDate) {
+        case let (x?, y?): return x != y ? x < y : a.offset < b.offset
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default: return a.offset < b.offset
+        }
+    }.map(\.element)
+}
+
 enum BoardError: LocalizedError {
     case changed, cannotMove
     var errorDescription: String? {
