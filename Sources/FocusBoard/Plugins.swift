@@ -261,15 +261,13 @@ struct PluginCards: View {
 }
 
 /// The Check-in tab (14 Dec 2026): the plugin cards with place "checkin" (challenge, feelings, journal,
-/// the photo of the day), so the Today tab keeps its height for the day plan. Picture cards stand in a
-/// column on the right, the others on the left.
+/// the photo of the day) below each other, so the Today tab keeps its height for the day plan. A card with
+/// a wheel shows the wheel itself here, not a button that opens it.
 struct CheckInView: View {
     @ObservedObject var plugins = Plugins.shared
 
     var body: some View {
         let list = plugins.cards(for: "checkin")
-        let pictures = list.filter { $0.card.image != nil }
-        let others = list.filter { $0.card.image == nil }
         if list.isEmpty {
             VStack(spacing: 8) {
                 Spacer()
@@ -280,20 +278,8 @@ struct CheckInView: View {
             .frame(maxWidth: .infinity)
         } else {
             ScrollView {
-                HStack(alignment: .top, spacing: 8) {
-                    if !others.isEmpty {
-                        VStack(spacing: 8) {
-                            ForEach(others, id: \.name) { PluginCardView(name: $0.name, card: $0.card) }
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    if !pictures.isEmpty {
-                        VStack(spacing: 8) {
-                            ForEach(pictures, id: \.name) { PluginCardView(name: $0.name, card: $0.card) }
-                        }
-                        .frame(width: others.isEmpty ? nil : 250)
-                        .frame(maxWidth: others.isEmpty ? .infinity : 250)
-                    }
+                VStack(spacing: 8) {
+                    ForEach(list, id: \.name) { PluginCardView(name: $0.name, card: $0.card, inlineWheel: true) }
                 }
                 .padding(.horizontal, 12).padding(.bottom, 8)
             }
@@ -304,6 +290,7 @@ struct CheckInView: View {
 struct PluginCardView: View {
     var name: String
     var card: Plugins.Card
+    var inlineWheel = false
     @State private var showWheel = false
 
     var body: some View {
@@ -374,7 +361,14 @@ struct PluginCardView: View {
                 }
                 .padding(.top, 5)
             }
-            if image == nil, let wheel = card.wheel {
+            if image == nil, let wheel = card.wheel, inlineWheel {
+                WheelSheet(wheel: wheel, embedded: true) { id in
+                    Plugins.shared.act(name, "choose", item: id)
+                } cancel: {}
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 5)
+            } else if image == nil, let wheel = card.wheel {
                 Button { showWheel = true } label: {
                     Label(wheel.button ?? "Open the wheel", systemImage: "circle.circle")
                         .font(.caption.weight(.medium))
@@ -474,16 +468,19 @@ struct ChipRow: Layout {
 /// The sheet with a plugin's wheel: hover lights a segment, a click picks it.
 struct WheelSheet: View {
     var wheel: Plugins.Card.Wheel
+    var embedded = false   // inside a card (Check-in tab): no Cancel, no fixed sheet size
     var pick: (String) -> Void
     var cancel: () -> Void
     @State private var hover: String?
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack {
-                Text(wheel.title ?? "Pick one").font(.headline)
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).controlSize(.small)
+            if !embedded {
+                HStack {
+                    Text(wheel.title ?? "Pick one").font(.headline)
+                    Spacer()
+                    Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).controlSize(.small)
+                }
             }
             GeometryReader { geo in
                 let size = geo.size
@@ -514,8 +511,8 @@ struct WheelSheet: View {
                 }
             }
         }
-        .padding(12)
-        .frame(width: 430, height: wheel.chips?.isEmpty == false ? 560 : 500)
+        .padding(embedded ? 0 : 12)
+        .frame(width: embedded ? nil : 430, height: embedded ? nil : (wheel.chips?.isEmpty == false ? 560 : 500))
     }
 
     private func point(_ c: CGPoint, _ r: Double, _ deg: Double) -> CGPoint {
