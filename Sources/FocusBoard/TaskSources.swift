@@ -12,6 +12,12 @@ protocol TaskSource {
     /// Move a task to another quadrant; false when the source cannot (markdown keeps its tags).
     var canMove: Bool { get }
     func move(_ item: TodoItem, to quadrant: String, in board: Board) throws
+    /// Give a task a new due date (delay, reschedule). Markdown writes it on the line; others keep it in the plan only.
+    func setDue(_ item: TodoItem, to day: Date, in board: Board) throws
+}
+
+extension TaskSource {
+    func setDue(_ item: TodoItem, to day: Date, in board: Board) throws {}
 }
 
 // MARK: - Local: tasks.json in the app folder
@@ -146,6 +152,10 @@ struct MarkdownSource: TaskSource {
         let line = try BoardFiles.add(text: text, tag: tag, to: board,
                                       firstBlock: (config.appendToFirstBlock ?? []).contains(board.id))
         return items(of: board).first { $0.raw == line }?.id ?? ""
+    }
+
+    func setDue(_ item: TodoItem, to day: Date, in board: Board) throws {
+        try BoardFiles.redate(item, to: day, in: board)
     }
 
     // Moving = changing the line's priority tag (14 Dec 2026). The target quadrant must be reachable by a tag

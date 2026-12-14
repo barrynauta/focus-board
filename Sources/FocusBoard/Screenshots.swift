@@ -34,7 +34,6 @@ enum Screenshots {
         await shoot(windowed(MainView(initialTab: 0)), "today", to: out)
         await shoot(windowed(MainView(initialTab: 2)), "calendar", to: out)
         seedPlan(store)
-        await shoot(windowed(MainView(initialTab: 3)), "day", to: out)
         if let it = store.todayItems.first {
             await shoot(windowed(TaskDetail(item: it)), "detail", to: out)
         }

@@ -203,6 +203,44 @@ enum BoardFiles {
         return nil
     }
 
+    /// "Tue 15 Dec", with the year when it is not this year: the leading-date style of the boards.
+    static func whenText(_ d: Date) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
+        let cal = Calendar.current
+        f.dateFormat = cal.component(.year, from: d) == cal.component(.year, from: Date()) ? "EEE d MMM" : "EEE d MMM yyyy"
+        return f.string(from: d)
+    }
+
+    private static let leadRE = try! NSRegularExpression(pattern:
+        #"^(\s*- \[[ ~]\] )((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.? \d{1,2} [A-Z][a-z]{2}(?: \d{4})?|This week|Next week|Someday|Today|Tomorrow)"#)
+    private static let dueRE = try! NSRegularExpression(pattern: #"\(due \d{4}-\d{2}-\d{2}"#)
+
+    /// Give an item a new due date in its file (14 Dec 2026): the leading date is replaced ("Mon 14 Dec: ..."
+    /// becomes "Tue 15 Dec: ...") or put in front, and a "(due 2026-12-14" on the line follows. One line only.
+    @discardableResult
+    static func redate(_ item: TodoItem, to day: Date, in board: Board) throws -> String {
+        let text = try String(contentsOf: board.path, encoding: .utf8)
+        var lines = text.components(separatedBy: "\n")
+        guard let i = lines.firstIndex(where: { ($0.hasSuffix("\r") ? String($0.dropLast()) : $0) == item.raw }) else {
+            throw BoardError.changed
+        }
+        let cr = lines[i].hasSuffix("\r") ? "\r" : ""
+        var line = item.raw
+        let w = whenText(day)
+        var ns = NSRange(line.startIndex..., in: line)
+        if let m = leadRE.firstMatch(in: line, range: ns), let r = Range(m.range(at: 2), in: line) {
+            line.replaceSubrange(r, with: w)
+        } else if let r = line.range(of: #"^\s*- \[[ ~]\] "#, options: .regularExpression) {
+            line.insert(contentsOf: w + ": ", at: r.upperBound)
+        }
+        let iso = DateFormatter(); iso.locale = Locale(identifier: "en_US_POSIX"); iso.dateFormat = "yyyy-MM-dd"
+        ns = NSRange(line.startIndex..., in: line)
+        line = dueRE.stringByReplacingMatches(in: line, range: ns, withTemplate: "(due \(iso.string(from: day))")
+        lines[i] = line + cr
+        try lines.joined(separator: "\n").write(to: board.path, atomically: true, encoding: .utf8)
+        return line
+    }
+
     /// Give an item another priority tag in its file: the #urgent/#important/#followup/#low on the line is
     /// replaced (or the tag is appended when the line has none). Re-reads the file and touches only that line.
     @discardableResult
