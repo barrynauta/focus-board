@@ -8,7 +8,7 @@ struct MainView: View {
     @State private var boardID = BoardsView.all
     @State private var showQuadrants = false
 
-    init(initialTab: Int = 0) { _tab = State(initialValue: initialTab == 3 ? 0 : initialTab) }
+    init(initialTab: Int = 0) { _tab = State(initialValue: initialTab) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,10 +17,11 @@ struct MainView: View {
                 Text("Today (\(store.todayItems.count))").tag(0)
                 Text("Matrix").tag(1)
                 Text("Calendar").tag(2)
+                if !Plugins.shared.cards(for: "checkin").isEmpty { Text("Check-in").tag(3) }
             }
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.bottom, 8)
             if tab == 0 { PluginCards(place: "today") }
-            if tab != 2 { AddBar(boardID: boardID, toToday: tab == 0) }
+            if tab < 2 { AddBar(boardID: boardID, toToday: tab == 0) }
             if let e = store.error {
                 HStack {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
@@ -33,6 +34,7 @@ struct MainView: View {
             switch tab {
             case 0: DayPlanView(tab: $tab)   // Today and the Day plan in one (14 Dec 2026)
             case 1: BoardsView(boardID: $boardID)
+            case 3: CheckInView()   // challenge, feelings, journal, photo of the day (14 Dec 2026)
             default: CalendarTab()
             }
             Divider()

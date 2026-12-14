@@ -260,6 +260,47 @@ struct PluginCards: View {
     }
 }
 
+/// The Check-in tab (14 Dec 2026): the plugin cards with place "checkin" (challenge, feelings, journal,
+/// the photo of the day), so the Today tab keeps its height for the day plan. Picture cards stand in a
+/// column on the right, the others on the left.
+struct CheckInView: View {
+    @ObservedObject var plugins = Plugins.shared
+
+    var body: some View {
+        let list = plugins.cards(for: "checkin")
+        let pictures = list.filter { $0.card.image != nil }
+        let others = list.filter { $0.card.image == nil }
+        if list.isEmpty {
+            VStack(spacing: 8) {
+                Spacer()
+                Text("No check-in cards. Give a plugin \"place\": \"checkin\" in config.json.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            ScrollView {
+                HStack(alignment: .top, spacing: 8) {
+                    if !others.isEmpty {
+                        VStack(spacing: 8) {
+                            ForEach(others, id: \.name) { PluginCardView(name: $0.name, card: $0.card) }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    if !pictures.isEmpty {
+                        VStack(spacing: 8) {
+                            ForEach(pictures, id: \.name) { PluginCardView(name: $0.name, card: $0.card) }
+                        }
+                        .frame(width: others.isEmpty ? nil : 250)
+                        .frame(maxWidth: others.isEmpty ? .infinity : 250)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.bottom, 8)
+            }
+        }
+    }
+}
+
 struct PluginCardView: View {
     var name: String
     var card: Plugins.Card

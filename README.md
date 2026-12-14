@@ -1,6 +1,6 @@
 # Focus Board
 
-A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: Today (your tasks for the day on a timeline, with a Pomodoro timer), an Eisenhower matrix to sort your tasks, and your calendar. Today and the matrix are two views on the same tasks: what you plan, tick off or delay in one shows in the other.
+A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: Today (your tasks for the day on a timeline, with a Pomodoro timer), an Eisenhower matrix to sort your tasks, and your calendar, plus a Check-in tab when [plugins](#plugins) such as a feelings journal or a photo of the day use it. Today and the matrix are two views on the same tasks: what you plan, tick off or delay in one shows in the other.
 
 (All tasks and events in the pictures below are made up.)
 
@@ -185,7 +185,7 @@ Turn a plugin on in `config.json`:
 
 ```json
 "plugins": [
-  {"name": "photos-of-the-day", "everyMinutes": 60, "place": "today",
+  {"name": "photos-of-the-day", "everyMinutes": 60, "place": "checkin",
    "url": "https://raw.githubusercontent.com/barrynauta/mac-apps/main/focus-board/plugins/photos-of-the-day.swift",
    "options": {"pick": "on-this-day"}}
 ]
@@ -196,7 +196,7 @@ Turn a plugin on in `config.json`:
 | `name` | the program's file name in `~/Library/Application Support/FocusBoard/plugins/`, with or without its extension |
 | `url` | optional: where to download it from when it is not in the plugins folder yet. Downloaded once, never updated; to update, delete the file |
 | `everyMinutes` | how often it runs (default 60). The daily image fetches only once a day, whatever this says |
-| `place` | where the card shows: `today` (the only place so far) |
+| `place` | where the card shows: `checkin`, the Check-in tab (picture cards in a column on the right; the tab shows only when a plugin uses it), or `today`, above the day plan |
 | `options` | handed to the program as environment variables `FOCUSBOARD_OPTION_<NAME>`, e.g. `FOCUSBOARD_OPTION_PICK` (the daily image takes `lang`, default `en`) |
 
 Only plugins listed in `config.json` run; a file in the plugins folder does nothing by itself. Restart Focus Board after changing the list.
