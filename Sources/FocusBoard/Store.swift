@@ -119,6 +119,7 @@ final class Store: ObservableObject {
         for b in boards { all[b.id] = source.items(of: b) }
         items = all
         pomodorosToday = countPomodorosToday()
+        syncToday()
     }
 
     private func load() {
@@ -178,12 +179,12 @@ final class Store: ObservableObject {
     // MARK: today list
 
     func toggleToday(_ it: TodoItem) {
-        if let i = data.today.firstIndex(of: it.id) { data.today.remove(at: i) } else { data.today.append(it.id) }
-        save()
+        if data.today.contains(it.id) { removeFromToday(it.id) } else { data.today.append(it.id); save() }
     }
 
     func removeFromToday(_ key: String) {
         data.today.removeAll { $0 == key }
+        data.plan.removeAll { $0.key == key && $0.done != true && Calendar.current.isDateInToday($0.start) }
         save()
     }
 
@@ -251,6 +252,14 @@ final class Store: ObservableObject {
     var current: TodoItem? { todayItems.first }
 
     func startFocus() {
+        // the task of the block running now goes first (14 Dec 2026: Today and the Day plan are one view)
+        let now = Date()
+        if let key = plan(on: now).first(where: { $0.done != true && $0.start <= now && now < $0.end && $0.key != nil })?.key,
+           item(key) != nil, data.today.first != key {
+            data.today.removeAll { $0 == key }
+            data.today.insert(key, at: 0)
+            save()
+        }
         guard config.pomodoro, current != nil else { return }
         blockFocus = nil
         focusing = true
@@ -409,15 +418,21 @@ final class Store: ObservableObject {
     }
 
     func move(_ it: TodoItem, to quadrant: String) {
-        guard let b = board(it.board) else { return }
+        changeLine(it) { b in try source.move(it, to: quadrant, in: b) }
+    }
+
+    /// Change a task's line on its board, then carry Today, focus time and plan blocks over to the new id:
+    /// a markdown task's id is its line (14 Dec 2026). Returns the id the task has afterwards.
+    @discardableResult
+    private func changeLine(_ it: TodoItem, _ change: (Board) throws -> Void) -> String {
+        guard let b = board(it.board) else { return it.id }
         let before = Set((items[it.board] ?? []).map(\.id))
-        do { try source.move(it, to: quadrant, in: b) } catch { self.error = error.localizedDescription; return }
+        do { try change(b) } catch { self.error = error.localizedDescription; return it.id }
         reload()
-        // A markdown task's id is its line, and a move changes the line's tag: carry Today, focus time and
-        // Day plan blocks over to the new id (14 Dec 2026).
         let after = Set((items[it.board] ?? []).map(\.id))
         let added = after.subtracting(before)
-        if !after.contains(it.id), added.count == 1, let new = added.first { rekey(it.id, to: new) }
+        if !after.contains(it.id), added.count == 1, let new = added.first { rekey(it.id, to: new); return new }
+        return it.id
     }
 
     private func rekey(_ old: String, to new: String) {
@@ -492,6 +507,61 @@ final class Store: ObservableObject {
             data.plan[i].done = !(data.plan[i].done ?? false)
             save()
         }
+    }
+
+    // MARK: one plan for Today and the matrix (14 Dec 2026)
+
+    /// Put a task on a day: without a time it goes on Today's "to plan" list (today only); with a time it
+    /// also gets a block. A later day writes that day as the task's due date and takes it off Today.
+    func plan(_ it: TodoItem, start: Date?, minutes: Int = 30) {
+        let cal = Calendar.current
+        var key = it.id
+        let day = start ?? Date()
+        if !cal.isDateInToday(day) {
+            key = changeLine(it) { b in try source.setDue(it, to: day, in: b) }
+            data.today.removeAll { $0 == key }
+        } else if !data.today.contains(key) {
+            data.today.append(key)
+        }
+        if let start, let fresh = item(key) {
+            data.plan.removeAll { $0.key == key && $0.done != true && $0.start >= cal.startOfDay(for: Date()) }
+            data.plan.append(PlanBlock(key: key, title: fresh.title, start: start, minutes: max(15, minutes)))
+        }
+        save()
+    }
+
+    /// Not done, not today: off Today, its open blocks from today on removed, the new day written as its
+    /// due date. It stays in the matrix.
+    func delay(_ it: TodoItem, to day: Date) {
+        let today = Calendar.current.startOfDay(for: Date())
+        data.plan.removeAll { $0.key == it.id && $0.done != true && $0.start >= today }
+        data.today.removeAll { $0 == it.id }
+        save()
+        changeLine(it) { b in try source.setDue(it, to: day, in: b) }
+    }
+
+    /// Move a block to another day or time. A task block's task follows: its due date becomes that day,
+    /// and it is on Today only when the block is today.
+    func reschedule(_ block: PlanBlock, to start: Date) {
+        updateBlock(block.id, start: start)
+        guard let key = block.key, let it = item(key) else { return }
+        let cal = Calendar.current
+        if cal.isDateInToday(start) {
+            if !data.today.contains(key) { data.today.append(key); save() }
+        } else {
+            data.today.removeAll { $0 == key }
+            save()
+            changeLine(it) { b in try source.setDue(it, to: start, in: b) }
+        }
+    }
+
+    /// A task with a block today that is not on Today (planned on an earlier day for today) joins Today.
+    private func syncToday() {
+        let keys = plan(on: Date()).filter { $0.done != true }.compactMap(\.key)
+        let missing = keys.filter { k in !data.today.contains(k) && item(k) != nil }
+        guard !missing.isEmpty else { return }
+        data.today.append(contentsOf: missing)
+        save()
     }
 
     /// Put a task first in Today and start a focus period on it.

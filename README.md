@@ -1,6 +1,6 @@
 # Focus Board
 
-A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with four tabs: an Eisenhower matrix to sort your tasks, a Today list to work from with a Pomodoro timer, your calendar, and a Day timeline to give tasks a time.
+A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: Today (your tasks for the day on a timeline, with a Pomodoro timer), an Eisenhower matrix to sort your tasks, and your calendar, plus a Check-in tab when [plugins](#plugins) such as a feelings journal or a photo of the day use it. Today and the matrix are two views on the same tasks: what you plan, tick off or delay in one shows in the other.
 
 (All tasks and events in the pictures below are made up.)
 
@@ -12,13 +12,17 @@ Each quadrant lists tasks in flight first, then by due date (the leading date su
 
 <img src="docs/matrix.png" width="736" alt="The matrix with the four classic quadrants and a few tasks in each">
 
-### Today: the short list you work from
+### Today: your day on a timeline
 
-The tasks you picked for today, in the order you want to do them: drag to reorder, click the circle when a task is done. The coloured bar and chip show the quadrant a task came from, and the time shows how long you focused on it today. Ticked off by mistake? Open *Done today* and click the check to undo.
-
-<img src="docs/today.png" width="496" alt="Today: the picture of the day on top, then four tasks in order, two with focus time">
+Today and the day plan are one tab (since 14 Dec 2026). On top, *To plan*: the Today tasks that have no time yet. Drag one onto the timeline, click + to put it at the next free half hour, or click the circle when it is done. Right-click one to plan a time, delay it or take it off Today. Below is the timeline (see [Day plan](#day-plan-give-your-tasks-a-time)). *Done (n)* in the bar lists what you ticked off today; pick one to undo it.
 
 The picture on top is a [plugin](#plugins) (photo in the screenshot: Dominicus Johannes Bergsma, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0), via Wikimedia Commons).
+
+### Planning from the matrix, delaying, rescheduling
+
+The sun button next to a task in the matrix opens a small planner: *Today, no time yet* puts it in *To plan*; a day, a time and a length give it a block straight away. A later day writes that day as the task's due date on its board line, so the matrix sorts it there; the block waits on that day and the task joins Today when the day comes. A filled sun means on Today, a calendar icon means planned on a later day.
+
+A task you don't get to stays in the matrix. Right-click it in *To plan* or on the timeline: *Delay* (tomorrow, the day after, next Monday, in two weeks) takes it off Today and its open blocks, and writes the new date on its line; *Reschedule or delay...* moves its block to another day and time, or delays it to a date you pick. Ticking a task off anywhere (circle in *To plan*, checkmark on a block, the timer) ticks it off on its board.
 
 ### Details of a task
 
@@ -52,9 +56,9 @@ Two columns side by side. *Today* lists all-day events first, dims what is over 
 
 <img src="docs/calendar.png" width="736" alt="Calendar: today's events with a now-line at 13:40 next to the coming seven days">
 
-### Day: give your tasks a time
+### Day plan: give your tasks a time
 
-A timeline of the day, a bit like Structured. On the left the Today tasks that have no time yet: drag one onto the timeline, or click + to put it at the next free half hour. Drag a block to move it, drag its lower edge to make it longer or shorter, right-click for a length, *Focus on this now*, or *Remove from the plan*. Click an empty spot for a block of your own, such as lunch or the gym. Your calendar events stand in their own lane, read only; the *Calendars* menu picks which calendars show (calendars you switch off in the Calendar app still reach other apps, so choose here). The red line is now, the block you are in has an outline, and the top line says how much is planned and how much is still free before 18:00. The arrows plan the next seven days.
+The timeline on the Today tab, a bit like Structured. Drag a block to move it, drag its lower edge to make it longer or shorter, right-click for a length, *Focus on this now*, *Reschedule or delay...*, *Delay* or *Remove from the plan*. Click an empty spot for a block of your own, such as lunch or the gym. Your calendar events stand in their own lane, read only; the *Calendars* menu picks which calendars show (calendars you switch off in the Calendar app still reach other apps, so choose here). The red line is now, the block you are in has an outline, and the top line says how much is planned and how much is still free before 18:00. The arrows plan the next seven days.
 
 What happens around a planned block:
 
@@ -66,7 +70,7 @@ What happens around a planned block:
 
 Calendar events get none of this, your calendar app already reminds you. *Remind me of planned blocks* in the gear menu switches the bell, the timer start and the notifications off together.
 
-Ticking a task block off ticks the task off on its board, as the circle in Today does. The plan is stored with your other app data; nothing is written to your calendar.
+Ticking a task block off ticks the task off on its board. *Start focus* takes the task of the block you are in. The plan is stored with your other app data; nothing is written to your calendar.
 
 <img src="docs/day.png" width="736" alt="Day: two tasks still to plan on the left; on the right a timeline with a stand-up from the calendar, three planned blocks and the now-line at lunch">
 
@@ -181,7 +185,7 @@ Turn a plugin on in `config.json`:
 
 ```json
 "plugins": [
-  {"name": "photos-of-the-day", "everyMinutes": 60, "place": "today",
+  {"name": "photos-of-the-day", "everyMinutes": 60, "place": "checkin",
    "url": "https://raw.githubusercontent.com/barrynauta/mac-apps/main/focus-board/plugins/photos-of-the-day.swift",
    "options": {"pick": "on-this-day"}}
 ]
@@ -192,7 +196,7 @@ Turn a plugin on in `config.json`:
 | `name` | the program's file name in `~/Library/Application Support/FocusBoard/plugins/`, with or without its extension |
 | `url` | optional: where to download it from when it is not in the plugins folder yet. Downloaded once, never updated; to update, delete the file |
 | `everyMinutes` | how often it runs (default 60). The daily image fetches only once a day, whatever this says |
-| `place` | where the card shows: `today` (the only place so far) |
+| `place` | where the card shows: `checkin`, the Check-in tab (picture cards in a column on the right; the tab shows only when a plugin uses it), or `today`, above the day plan |
 | `options` | handed to the program as environment variables `FOCUSBOARD_OPTION_<NAME>`, e.g. `FOCUSBOARD_OPTION_PICK` (the daily image takes `lang`, default `en`) |
 
 Only plugins listed in `config.json` run; a file in the plugins folder does nothing by itself. Restart Focus Board after changing the list.

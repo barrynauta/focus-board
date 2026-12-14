@@ -1,13 +1,15 @@
 import EventKit
 import SwiftUI
 
-/// The Day tab: plan the day on a timeline, a bit like Structured. On the left the Today tasks that
-/// have no time yet; drag one onto the timeline, or click + for the next free slot. Drag a block to
+/// The Today tab (Today and the Day plan in one since 14 Dec 2026): plan the day on a timeline, a bit like
+/// Structured. On top the Today tasks that have no time yet; drag one onto the timeline, or click + for the
+/// next free slot. Drag a block to
 /// move it, drag its lower edge to change its length, click an empty spot for an own block (lunch,
 /// gym). Calendar events of macOS Calendar stand in their own lane, read only. Blocks are kept in
 /// the app data file (Sidecar.plan); nothing is written to Calendar.
 struct DayPlanView: View {
     @EnvironmentObject var store: Store
+    @Binding var tab: Int
     @ObservedObject private var calendar = CalendarModel.shared
     @State private var dayOffset = 0
     @State private var newBlockAt: NewBlock?
@@ -25,14 +27,13 @@ struct DayPlanView: View {
     var body: some View {
         VStack(spacing: 6) {
             dayBar
-            HStack(alignment: .top, spacing: 8) {
-                Inbox(day: day, nextFree: nextFreeSlot)
-                    .frame(width: 200)
-                Timeline(day: day, events: events, allDay: allDayEvents) { start in
-                    newBlockAt = NewBlock(start: start)
-                } onRename: { b in
-                    newBlockAt = NewBlock(start: b.start, block: b)
-                }
+            if dayOffset == 0 {
+                Inbox(day: day, tab: $tab, nextFree: nextFreeSlot).padding(.horizontal, 12)
+            }
+            Timeline(day: day, events: events, allDay: allDayEvents) { start in
+                newBlockAt = NewBlock(start: start)
+            } onRename: { b in
+                newBlockAt = NewBlock(start: b.start, block: b)
             }
             .padding(.horizontal, 12)
         }
@@ -53,6 +54,7 @@ struct DayPlanView: View {
             if dayOffset != 0 { Button("Today") { dayOffset = 0 }.controlSize(.small) }
             Spacer()
             Text(summary).font(.caption).foregroundStyle(.secondary)
+            DoneTodayMenu()
             if calendar.access == .granted { CalendarsMenu() }
         }
         .padding(.horizontal, 12)
@@ -128,41 +130,114 @@ struct DayPlanView: View {
 private struct Inbox: View {
     @EnvironmentObject var store: Store
     let day: Date
+    @Binding var tab: Int
     let nextFree: (Int) -> Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("To plan").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            let items = store.unplanned(on: day)
-            if items.isEmpty {
-                Text(store.todayItems.isEmpty ? "Put tasks on Today first (sun button in the matrix)."
-                                              : "Every Today task has a time.")
-                    .font(.caption).foregroundStyle(.tertiary)
+        let items = store.unplanned(on: day)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("To plan (\(items.count))").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("drag onto the timeline, + for the next free half hour, right-click to delay")
+                    .font(.caption2).foregroundStyle(.tertiary)
+                Spacer()
+                if !store.missingToday.isEmpty {
+                    Button("Clear \(store.missingToday.count) done elsewhere") { store.clearMissing() }
+                        .buttonStyle(.link).font(.caption2)
+                }
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 5) {
-                    ForEach(items) { it in
-                        let color = store.quadrant(it.quadrant).swiftColor
-                        HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4)
-                            Text(it.title).font(.callout).lineLimit(2)
-                            Spacer(minLength: 0)
-                            Button {
-                                store.addBlock(key: it.id, title: it.title, start: nextFree(30), minutes: 30)
-                            } label: { Image(systemName: "plus.circle") }
-                                .buttonStyle(.borderless).help("Plan 30 minutes at the next free time")
-                        }
-                        .padding(6)
-                        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
-                        .draggable(it.id) {
-                            Text(it.title).padding(6).background(color.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
-                        }
+            if items.isEmpty {
+                HStack(spacing: 6) {
+                    Text(store.todayItems.isEmpty ? "Nothing on Today yet." : "Every Today task has a time.")
+                        .font(.caption).foregroundStyle(.tertiary)
+                    if store.todayItems.isEmpty { Button("Pick from the matrix") { tab = 1 }.controlSize(.small) }
+                }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(items) { it in InboxChip(item: it, nextFree: nextFree) }
                     }
                 }
             }
-            Spacer(minLength: 0)
-            Text("Drag a task onto the timeline. Click an empty spot there for an own block.")
-                .font(.caption2).foregroundStyle(.tertiary)
+        }
+    }
+}
+
+/// One Today task without a time: drag it onto the timeline, + for the next free half hour,
+/// circle to tick it off, right-click to plan, delay or take it off Today.
+private struct InboxChip: View {
+    @EnvironmentObject var store: Store
+    let item: TodoItem
+    let nextFree: (Int) -> Date
+    @State private var schedule = false
+    @State private var detail = false
+
+    var body: some View {
+        let color = store.quadrant(item.quadrant).swiftColor
+        HStack(spacing: 5) {
+            Button { store.complete(item) } label: { Image(systemName: "circle").foregroundStyle(color) }
+                .buttonStyle(.borderless).help("Done: tick it off on the board")
+            Text(item.title).font(.callout).lineLimit(2).frame(maxWidth: 190, alignment: .leading)
+                .onTapGesture { detail = true }
+            Button {
+                store.addBlock(key: item.id, title: item.title, start: nextFree(30), minutes: 30)
+            } label: { Image(systemName: "plus.circle") }
+                .buttonStyle(.borderless).help("Plan 30 minutes at the next free time")
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+        .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 3) }
+        .draggable(item.id) {
+            Text(item.title).padding(6).background(color.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .contextMenu {
+            Button("Plan a time or delay...") { schedule = true }
+            DelayMenu(item: item)
+            Button("Take off Today") { store.removeFromToday(item.id) }
+            Button("Details...") { detail = true }
+        }
+        .popover(isPresented: $schedule, arrowEdge: .bottom) { ScheduleSheet(item: item).environmentObject(store) }
+        .popover(isPresented: $detail, arrowEdge: .bottom) { TaskDetail(item: item).environmentObject(store) }
+    }
+}
+
+/// Quick delays for a right-click menu: off Today, new due date on the board line, stays in the matrix.
+struct DelayMenu: View {
+    @EnvironmentObject var store: Store
+    let item: TodoItem
+
+    var body: some View {
+        Menu("Delay") {
+            Button("Tomorrow") { store.delay(item, to: offset(1)) }
+            Button("Day after tomorrow") { store.delay(item, to: offset(2)) }
+            Button("Next week (Monday)") { store.delay(item, to: nextMonday) }
+            Button("In two weeks") { store.delay(item, to: offset(14)) }
+        }
+    }
+
+    private func offset(_ d: Int) -> Date {
+        Calendar.current.date(byAdding: .day, value: d, to: Calendar.current.startOfDay(for: Date()))!
+    }
+    private var nextMonday: Date {
+        let cal = Calendar.current
+        return cal.nextDate(after: cal.startOfDay(for: Date()), matching: DateComponents(weekday: 2), matchingPolicy: .nextTime)!
+    }
+}
+
+/// "Done today (n)" in the day bar: what was ticked off today, click one to undo it.
+private struct DoneTodayMenu: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        let done = store.completedToday
+        if !done.isEmpty {
+            Menu("Done (\(done.count))") {
+                ForEach(done.reversed(), id: \.start) { e in
+                    Button("Undo: \(e.title)") { store.uncomplete(e) }
+                }
+            }
+            .menuStyle(.borderlessButton).fixedSize().font(.caption)
+            .help("Ticked off today; pick one to undo")
         }
     }
 }
@@ -317,6 +392,7 @@ private struct BlockView: View {
     @State private var moveY: CGFloat = 0
     @State private var resizeY: CGFloat = 0
     @State private var showDetail = false
+    @State private var showSchedule = false
 
     private static let quarter = Timeline.hourHeight / 4
 
@@ -378,6 +454,9 @@ private struct BlockView: View {
         .popover(isPresented: $showDetail, arrowEdge: .trailing) {
             if let item { TaskDetail(item: item).environmentObject(store) }
         }
+        .popover(isPresented: $showSchedule, arrowEdge: .trailing) {
+            if let item { ScheduleSheet(item: item, block: block).environmentObject(store) }
+        }
         .contextMenu {
             Menu("Length") {
                 ForEach([15, 30, 45, 60, 90, 120, 180], id: \.self) { m in
@@ -388,6 +467,10 @@ private struct BlockView: View {
                 Button("Focus on this now") { store.focus(on: key) }
             }
             if block.key == nil { Button("Rename...") { onRename(block) } }
+            if let item, !done {
+                Button("Reschedule or delay...") { showSchedule = true }
+                DelayMenu(item: item)
+            }
             if item != nil { Button("Details...") { showDetail = true } }
             Divider()
             Button("Remove from the plan") { store.removeBlock(block.id) }
