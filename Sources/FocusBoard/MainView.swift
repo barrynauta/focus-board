@@ -40,10 +40,17 @@ struct MainView: View {
             Divider()
             footer
         }
-        .frame(width: 680, height: tab == 0 ? 760 : 700)
-        .background(WindowFit(size: CGSize(width: 680, height: tab == 0 ? 760 : 700)))
+        .frame(width: 680, height: windowHeight)
+        .background(WindowFit(size: CGSize(width: 680, height: windowHeight)))
         .onAppear { store.reload() }
         .sheet(isPresented: $showQuadrants) { QuadrantSettings().environmentObject(store) }
+    }
+
+    /// Today (day plan) and Check-in (cards, wheel, photo) get a tall window, capped to the screen (14 Dec 2026).
+    private var windowHeight: CGFloat {
+        let want: CGFloat = tab == 0 || tab == 3 ? 980 : 700
+        let room = (NSScreen.main?.visibleFrame.height ?? 900) - 40
+        return min(want, max(600, room))
     }
 
     private var header: some View {
