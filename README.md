@@ -8,7 +8,7 @@ A macOS menu-bar app to work through the day one task at a time. Click the check
 
 Every task sits in one of four quadrants. By default they are the classic Eisenhower ones: **Do** (urgent and important), **Schedule** (important, not urgent), **Delegate** (urgent, not important) and **Delete** (neither). Rename and recolour them under the gear menu, *Quadrants...*.
 
-Type a task in the bar at the top and pick its quadrant. Right-click a task to move it to another quadrant, tick it off, or put it on Today; the sun button does the last one too. Tasks with a filled sun are already on Today.
+Each quadrant lists tasks in flight first, then by due date (the leading date such as "Mon 14 Dec", or a "(due 2026-12-24)"), overdue on top, then the undated ones in file order. Type a task in the bar at the top and pick its quadrant. Drag a task onto another quadrant (also the folded ones under *More*) to move it. Right-click a task to move it, tick it off, or put it on Today; the sun button does the last one too. Tasks with a filled sun are already on Today.
 
 <img src="docs/matrix.png" width="736" alt="The matrix with the four classic quadrants and a few tasks in each">
 
@@ -48,7 +48,7 @@ You can pick another Focus than Do Not Disturb in the shortcuts, such as *Work*,
 
 ### Calendar: today and the week ahead
 
-Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Day tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event for its location, attendees and notes. macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
+Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Day tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event to open it in the Calendar app; right-click for its location, attendees and notes here (also on the Day tab). macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
 
 <img src="docs/calendar.png" width="736" alt="Calendar: today's events with a now-line at 13:40 next to the coming seven days">
 
@@ -145,7 +145,9 @@ List the files in a JSON file:
 }
 ```
 
-`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), the parts below, `plugins` (see [Plugins](#plugins)) and `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading).
+`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), the parts below, `plugins` (see [Plugins](#plugins)) `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading) and `markdown.openAt` (the link that opens a board file at a task's line, with `{path}` and `{line}`; default `vscode://file{path}:{line}`, `""` opens the file in its default app).
+
+On markdown boards, moving a task to another quadrant (drag or right-click) changes its priority tag on the line (`#urgent`, `#important`, `#followup`, `#low`, by the `rules`). A move that no tag can make, such as out of a list a board rule fills, is refused with a message.
 
 ## Parts you can turn on and off
 

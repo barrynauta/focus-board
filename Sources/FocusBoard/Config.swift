@@ -78,6 +78,9 @@ struct AppConfig: Codable {
         var order: [String]? = nil
         /// Boards where new lines go at the end of the first block (before the first "## ") instead of under it.
         var appendToFirstBlock: [String]? = nil
+        /// Link that opens a board file at a task's line: {path} and {line} are filled in. Default VS Code,
+        /// "vscode://file{path}:{line}"; "" opens the file in its default app (no jump).
+        var openAt: String? = nil
         /// Which quadrant an item lands in; the first rule that matches wins. A rule has "board" and/or
         /// "tag" (urgent, important, followup, low, or "none" for lines without a tag) and "quadrant".
         var rules: [Rule] = Rule.defaults

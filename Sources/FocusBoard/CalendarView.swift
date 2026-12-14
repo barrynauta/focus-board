@@ -278,10 +278,14 @@ private struct EventRow: View {
         .opacity(past ? 0.45 : 1)
         .padding(.vertical, 2)
         .contentShape(Rectangle())
-        .onTapGesture { showDetail = true }
+        .onTapGesture { if !openInCalendar(event) { showDetail = true } }
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Open in Calendar") { _ = openInCalendar(event) }
+            Button("Details") { showDetail = true }
+        }
         .popover(isPresented: $showDetail, arrowEdge: .trailing) { EventDetail(event: event) }
-        .help("Click for details")
+        .help("Click to open in Calendar, right-click for details")
     }
 }
 
@@ -325,6 +329,23 @@ struct EventDetail: View {
         .padding(14)
         .frame(width: 380)
     }
+}
+
+/// Open an event in the Calendar app (14 Dec 2026): ical://ekevent/<id>, with the occurrence's start for a
+/// repeating event. False when the event has no id (demo data), so the caller can show the details instead.
+@discardableResult
+func openInCalendar(_ e: EKEvent) -> Bool {
+    guard e.eventIdentifier != nil else { return false }
+    var path = e.calendarItemIdentifier
+    if e.hasRecurrenceRules {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "UTC")
+        f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        path = f.string(from: e.startDate) + "/" + path
+    }
+    let id = path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path
+    guard let url = URL(string: "ical://ekevent/\(id)?method=show&options=more") else { return false }
+    return NSWorkspace.shared.open(url)
 }
 
 private func dayTitle(_ d: Date) -> String {

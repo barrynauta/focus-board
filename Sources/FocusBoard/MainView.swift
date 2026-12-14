@@ -283,9 +283,10 @@ private struct QuadrantCell: View {
     let quadrant: QuadrantDef
     let items: [TodoItem]
     let showBoard: Bool
+    @State private var dropTarget = false
 
     var body: some View {
-        let group = items.filter { $0.quadrant == quadrant.id }
+        let group = sortedByDue(items.filter { $0.quadrant == quadrant.id })
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
                 Text(quadrant.name).font(.subheadline.weight(.semibold))
@@ -309,6 +310,11 @@ private struct QuadrantCell: View {
                         }
                         .font(.callout)
                         .contextMenu { TaskMenu(item: it) }
+                        // drag a task onto another quadrant to move it (14 Dec 2026)
+                        .draggable(it.id) {
+                            Text(it.title).lineLimit(2).padding(6)
+                                .background(quadrant.swiftColor.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
+                        }
                         Divider().opacity(0.4)
                     }
                     if group.isEmpty {
@@ -320,8 +326,17 @@ private struct QuadrantCell: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(quadrant.swiftColor.opacity(0.4)))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .stroke(quadrant.swiftColor.opacity(dropTarget ? 1 : 0.4), lineWidth: dropTarget ? 3 : 1))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        .dropDestination(for: String.self) { keys, _ in
+            guard store.canMove else { return false }
+            var moved = false
+            for k in keys {
+                if let it = store.item(k), it.quadrant != quadrant.id { store.move(it, to: quadrant.id); moved = true }
+            }
+            return moved
+        } isTargeted: { dropTarget = $0 && store.canMove }
     }
 }
 
@@ -475,7 +490,8 @@ struct TaskDetail: View {
                 if isLocal && !editing {
                     Button("Edit") { text = item.raw; notesText = item.notes ?? ""; editing = true }
                 } else if let b = board, !isLocal {
-                    Button("Open board file") { NSWorkspace.shared.open(b.path) }
+                    Button("Open board file") { openAtLine(b) }
+                        .help("Opens the board file at this task's line")
                 }
             }
             .controlSize(.small)
@@ -486,6 +502,22 @@ struct TaskDetail: View {
 }
 
 /// Right-click menu of a task, the same in Today and the matrix.
+extension TaskDetail {
+    /// Open the board file at this task's line (14 Dec 2026): the openAt link from config.json, VS Code by default;
+    /// falls back to the file in its default app when the line is gone or the link does not open.
+    func openAtLine(_ b: Board) {
+        let tpl = store.config.markdown?.openAt ?? "vscode://file{path}:{line}"
+        if !tpl.isEmpty, let line = BoardFiles.lineNumber(of: item, in: b) {
+            let path = b.path.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? b.path.path
+            let link = tpl.replacingOccurrences(of: "{path}", with: path).replacingOccurrences(of: "{line}", with: String(line))
+            if let u = URL(string: link), NSWorkspace.shared.urlForApplication(toOpen: u) != nil {
+                NSWorkspace.shared.open(u); return
+            }
+        }
+        NSWorkspace.shared.open(b.path)
+    }
+}
+
 struct TaskMenu: View {
     @EnvironmentObject var store: Store
     let item: TodoItem

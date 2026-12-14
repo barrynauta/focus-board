@@ -40,7 +40,7 @@ struct TodoItem: Identifiable, Hashable {
     let title: String        // short headline for the list
     let detail: String       // the cleaned full text
     let when: String?        // leading date or "This week", "Someday"
-    let bucket: Bucket       // markdown tag; .unsorted for local tasks
+    var bucket: Bucket       // markdown tag; .unsorted for local tasks
     let inFlight: Bool       // [~]
     var quadrant: String = ""
     var notes: String? = nil
@@ -55,10 +55,66 @@ struct TodoItem: Identifiable, Hashable {
     }
 }
 
+extension TodoItem {
+    /// Due date for sorting (14 Dec 2026): from the leading date ("Mon 14 Dec", "Mon 4 Jan 2027", "Today",
+    /// "This week", ...) or else a "(due 2026-12-24)" on the line. A date without a year takes the year in which
+    /// the weekday fits, nearest to today. "Someday" and lines without a date give nil.
+    var dueDate: Date? {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        if let w = when {
+            switch w {
+            case "Today": return today
+            case "Tomorrow": return cal.date(byAdding: .day, value: 1, to: today)
+            case "This week", "Next week":
+                let end = cal.dateInterval(of: .weekOfYear, for: today)?.end ?? today
+                return cal.date(byAdding: .day, value: w == "This week" ? -1 : 6, to: end)
+            case "Someday": return nil
+            default:
+                let parts = w.split(separator: " ").map(String.init)   // ["Mon", "14", "Dec", "2027"?]
+                if parts.count >= 3, let d = Int(parts[1]) {
+                    let fmt = DateFormatter(); fmt.locale = Locale(identifier: "en_US_POSIX")
+                    fmt.dateFormat = "d MMM yyyy"
+                    if parts.count >= 4, let y = Int(parts[3]) { return fmt.date(from: "\(d) \(parts[2]) \(y)") }
+                    let year = cal.component(.year, from: today)
+                    let cands = [year - 1, year, year + 1].compactMap { fmt.date(from: "\(d) \(parts[2]) \($0)") }
+                    let wd = String(parts[0].prefix(3))
+                    fmt.dateFormat = "EEE"
+                    let fitting = cands.filter { fmt.string(from: $0) == wd }
+                    return (fitting.isEmpty ? cands : fitting).min { abs($0.timeIntervalSince(today)) < abs($1.timeIntervalSince(today)) }
+                }
+            }
+        }
+        if let r = raw.range(of: #"\(due (\d{4}-\d{2}-\d{2})"#, options: .regularExpression) {
+            let s = raw[r].dropFirst(5)
+            let fmt = DateFormatter(); fmt.locale = Locale(identifier: "en_US_POSIX"); fmt.dateFormat = "yyyy-MM-dd"
+            return fmt.date(from: String(s.prefix(10)))
+        }
+        return nil
+    }
+}
+
+/// Order inside a quadrant: in flight first, then by due date (earliest, so overdue, on top), then the
+/// undated ones in file order.
+func sortedByDue(_ items: [TodoItem]) -> [TodoItem] {
+    items.enumerated().sorted { a, b in
+        if a.element.inFlight != b.element.inFlight { return a.element.inFlight }
+        switch (a.element.dueDate, b.element.dueDate) {
+        case let (x?, y?): return x != y ? x < y : a.offset < b.offset
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default: return a.offset < b.offset
+        }
+    }.map(\.element)
+}
+
 enum BoardError: LocalizedError {
-    case changed
+    case changed, cannotMove
     var errorDescription: String? {
-        "The line changed in the board file since it was read (edited elsewhere). Reload and try again."
+        switch self {
+        case .changed: "The line changed in the board file since it was read (edited elsewhere). Reload and try again."
+        case .cannotMove: "This task cannot go to that quadrant: no tag puts it there (a board rule in config.json decides where this board's tasks go)."
+        }
     }
 }
 
@@ -132,6 +188,42 @@ enum BoardFiles {
         lines[i] = done + cr
         try lines.joined(separator: "\n").write(to: board.path, atomically: true, encoding: .utf8)
         return done
+    }
+
+    /// 1-based line number of an item in its board file, or nil when the line is gone.
+    static func lineNumber(of item: TodoItem, in board: Board) -> Int? {
+        guard let text = try? String(contentsOf: board.path, encoding: .utf8) else { return nil }
+        var seen = 0
+        for (i, l) in text.components(separatedBy: "\n").enumerated() {
+            if (l.hasSuffix("\r") ? String(l.dropLast()) : l) == item.raw {
+                seen += 1
+                if seen == max(item.occurrence, 1) { return i + 1 }
+            }
+        }
+        return nil
+    }
+
+    /// Give an item another priority tag in its file: the #urgent/#important/#followup/#low on the line is
+    /// replaced (or the tag is appended when the line has none). Re-reads the file and touches only that line.
+    @discardableResult
+    static func retag(_ item: TodoItem, to tag: Bucket, in board: Board) throws -> String {
+        let text = try String(contentsOf: board.path, encoding: .utf8)
+        var lines = text.components(separatedBy: "\n")
+        guard let i = lines.firstIndex(where: { ($0.hasSuffix("\r") ? String($0.dropLast()) : $0) == item.raw }) else {
+            throw BoardError.changed
+        }
+        let cr = lines[i].hasSuffix("\r") ? "\r" : ""
+        let raw = item.raw
+        let ns = NSRange(raw.startIndex..., in: raw)
+        let line: String
+        if tagRE.firstMatch(in: raw, range: ns) != nil {
+            line = tagRE.stringByReplacingMatches(in: raw, range: ns, withTemplate: "#\(tag.rawValue)")
+        } else {
+            line = raw + " #\(tag.rawValue)"
+        }
+        lines[i] = line + cr
+        try lines.joined(separator: "\n").write(to: board.path, atomically: true, encoding: .utf8)
+        return line
     }
 
     /// Add a new open line "- [ ] text (added 7 Dec 2026 via app) #tag": at the end of the first block
