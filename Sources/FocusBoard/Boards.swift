@@ -40,7 +40,7 @@ struct TodoItem: Identifiable, Hashable {
     let title: String        // short headline for the list
     let detail: String       // the cleaned full text
     let when: String?        // leading date or "This week", "Someday"
-    let bucket: Bucket       // markdown tag; .unsorted for local tasks
+    var bucket: Bucket       // markdown tag; .unsorted for local tasks
     let inFlight: Bool       // [~]
     var quadrant: String = ""
     var notes: String? = nil
@@ -56,9 +56,12 @@ struct TodoItem: Identifiable, Hashable {
 }
 
 enum BoardError: LocalizedError {
-    case changed
+    case changed, cannotMove
     var errorDescription: String? {
-        "The line changed in the board file since it was read (edited elsewhere). Reload and try again."
+        switch self {
+        case .changed: "The line changed in the board file since it was read (edited elsewhere). Reload and try again."
+        case .cannotMove: "This task cannot go to that quadrant: no tag puts it there (a board rule in config.json decides where this board's tasks go)."
+        }
     }
 }
 
@@ -132,6 +135,42 @@ enum BoardFiles {
         lines[i] = done + cr
         try lines.joined(separator: "\n").write(to: board.path, atomically: true, encoding: .utf8)
         return done
+    }
+
+    /// 1-based line number of an item in its board file, or nil when the line is gone.
+    static func lineNumber(of item: TodoItem, in board: Board) -> Int? {
+        guard let text = try? String(contentsOf: board.path, encoding: .utf8) else { return nil }
+        var seen = 0
+        for (i, l) in text.components(separatedBy: "\n").enumerated() {
+            if (l.hasSuffix("\r") ? String(l.dropLast()) : l) == item.raw {
+                seen += 1
+                if seen == max(item.occurrence, 1) { return i + 1 }
+            }
+        }
+        return nil
+    }
+
+    /// Give an item another priority tag in its file: the #urgent/#important/#followup/#low on the line is
+    /// replaced (or the tag is appended when the line has none). Re-reads the file and touches only that line.
+    @discardableResult
+    static func retag(_ item: TodoItem, to tag: Bucket, in board: Board) throws -> String {
+        let text = try String(contentsOf: board.path, encoding: .utf8)
+        var lines = text.components(separatedBy: "\n")
+        guard let i = lines.firstIndex(where: { ($0.hasSuffix("\r") ? String($0.dropLast()) : $0) == item.raw }) else {
+            throw BoardError.changed
+        }
+        let cr = lines[i].hasSuffix("\r") ? "\r" : ""
+        let raw = item.raw
+        let ns = NSRange(raw.startIndex..., in: raw)
+        let line: String
+        if tagRE.firstMatch(in: raw, range: ns) != nil {
+            line = tagRE.stringByReplacingMatches(in: raw, range: ns, withTemplate: "#\(tag.rawValue)")
+        } else {
+            line = raw + " #\(tag.rawValue)"
+        }
+        lines[i] = line + cr
+        try lines.joined(separator: "\n").write(to: board.path, atomically: true, encoding: .utf8)
+        return line
     }
 
     /// Add a new open line "- [ ] text (added 7 Dec 2026 via app) #tag": at the end of the first block

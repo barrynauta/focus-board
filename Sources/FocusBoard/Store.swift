@@ -410,8 +410,21 @@ final class Store: ObservableObject {
 
     func move(_ it: TodoItem, to quadrant: String) {
         guard let b = board(it.board) else { return }
-        do { try source.move(it, to: quadrant, in: b) } catch { self.error = error.localizedDescription }
+        let before = Set((items[it.board] ?? []).map(\.id))
+        do { try source.move(it, to: quadrant, in: b) } catch { self.error = error.localizedDescription; return }
         reload()
+        // A markdown task's id is its line, and a move changes the line's tag: carry Today, focus time and
+        // Day plan blocks over to the new id (14 Dec 2026).
+        let after = Set((items[it.board] ?? []).map(\.id))
+        let added = after.subtracting(before)
+        if !after.contains(it.id), added.count == 1, let new = added.first { rekey(it.id, to: new) }
+    }
+
+    private func rekey(_ old: String, to new: String) {
+        data.today = data.today.map { $0 == old ? new : $0 }
+        for i in data.log.indices where data.log[i].key == old { data.log[i].key = new }
+        for i in data.plan.indices where data.plan[i].key == old { data.plan[i].key = new }
+        save()
     }
 
     /// Change the text or notes of a local task. Today and focus time follow the task (the id stays).

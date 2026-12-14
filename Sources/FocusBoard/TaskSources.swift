@@ -148,6 +148,17 @@ struct MarkdownSource: TaskSource {
         return items(of: board).first { $0.raw == line }?.id ?? ""
     }
 
-    var canMove: Bool { false }
-    func move(_ item: TodoItem, to quadrant: String, in board: Board) throws {}
+    // Moving = changing the line's priority tag (14 Dec 2026). The target quadrant must be reachable by a tag
+    // rule for this board; a board rule (e.g. everything of "personal" in one list) wins over the tag, so such
+    // a move is refused instead of silently doing nothing.
+    var canMove: Bool { true }
+    func move(_ item: TodoItem, to quadrant: String, in board: Board) throws {
+        let tagName = config.rules.first {
+            $0.quadrant == quadrant && ($0.board == nil || $0.board == board.id) && $0.tag != nil && $0.tag != "none"
+        }?.tag
+        guard let tag = tagName.flatMap({ Bucket(rawValue: $0) }) else { throw BoardError.cannotMove }
+        var probe = item; probe.bucket = tag
+        guard self.quadrant(for: probe) == quadrant else { throw BoardError.cannotMove }
+        try BoardFiles.retag(item, to: tag, in: board)
+    }
 }
