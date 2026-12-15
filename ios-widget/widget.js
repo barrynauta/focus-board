@@ -113,7 +113,7 @@ widget = {
     const big0 = f === "large" || f === "extraLarge", list = big0 ? s.tasks.filter(x => x.q === s.q) : QS.flatMap(([k]) => s.tasks.filter(x => x.q === k)), stale = ctx.loadError && ctx.now - s.at > LATE;
     const again = o => round("arrow-clockwise", "Refresh", "refresh", {}, o);
     const tapping = s.tapUntil > ctx.now, asks = tapping || (s.byTap && !s.at);
-    const loadKey = o => asks ? quiet(tapping ? "Tap again" : "Load", "refresh", {}, { font: 13, height: 32, ...o }) : again(o);
+    const loadKey = o => asks ? (quiet(tapping ? "Tap again" : "Load", "refresh", {}, { font: 13, height: 32, ...o })) : again(o);
     const age = s.at && (s.byTap || stale) ? HStack({ spacing: 4 }, second("Loaded", 13, { fixedSize: true }), Text({ date: s.at, style: "relative", font: 13, color: gray, lineLimit: 1 })) : null;
     const size = 13;
     const left = x => x.due == null ? NaN : x.due - today;
@@ -160,6 +160,9 @@ widget = {
         HStack({ spacing: 6, ...LEFT }, due(shown, { fixedSize: true }), shown.added ? second("· added " + shown.added, 13, { ...P, ...LEFT }) : Spacer()),
         Button({ action: "done", args: { id: shown.id }, hidden: !shown.one }, HStack({ height: 40, maxWidth: "infinity", background: ink, clip: "capsule" }, t(on ? "Tap again" : "Done", 15, "semibold", { color: ground })))); }
 
+    // Small has no room for "Tap again" beside its page buttons: the button takes the widget for those 20 seconds.
+    if (small && tapping) return VStack({ ...root, align: "leading", spacing: 4 }, t(bName, 15, "semibold"), second("Board", 13), Spacer(), quiet("Tap again", "refresh", {}, { font: 15, height: 36, maxWidth: "infinity" }));
+
     if (s.choosing && !small) return VStack({ ...root, spacing: 12 }, big ? tiles : null, xl ? week() : null, picker());
 
     if (!list.length) { const [bigw, note, icon] = !s.at ? (s.byTap ? ["Tap Load", bName + " tasks", "list-checks"] : ["Opening", bName + " tasks", "list-checks"]) : stale ? ["Not loaded", bName + " tasks", "cloud-slash"] : ["All clear", s.tasks.length ? qName + " tasks" : bName + " board", "check-circle"];
@@ -167,10 +170,10 @@ widget = {
       return VStack({ ...root, align: "leading", spacing: 12 }, big ? tiles : head, xl ? week() : null, big ? HStack({ spacing: 8, height: 32 }, switcher(), Spacer(), asks ? loadKey() : null) : null, Spacer(), hero(note, bigw, small ? 17 : 28), age); }
 
     // A row: the title over its date and Done. Large has no Header: the tiles name the quadrant and its count.
-    const room = ctx.height - 40 - (big ? 44 + 32 : 32) - (xl ? 108 : 0), rows = small || medium ? 1 : xl ? 5 : 4, h = Math.floor(room / rows);
+    const room = ctx.height - 40 - (big ? 44 + 32 : 32) - (xl ? 108 : 0), rows = small || medium ? 1 : xl ? Math.min(5, Math.max(3, list.length)) : 4, h = Math.floor(room / rows);
     const row = x => !big ? VStack({ align: "leading", spacing: 4, height: h, ...LEFT }, title(x, 3), Spacer({ minLength: 0 }), HStack({ spacing: 6, ...LEFT }, due(x, LEFT), key(x)))
-      : HStack({ spacing: 12, height: h, align: "top" }, Button({ action: "open", args: { id: x.id } }, VStack({ align: "leading", spacing: 2, height: h, ...LEFT }, title(x, 2), Spacer({ minLength: 0 }))), VStack({ align: "trailing", spacing: 8, width: 96 }, due(x, { fixedSize: true, frameAlign: "trailing" }), key(x)));
-    const headText = small ? t(bName, 15, "semibold", { ...LEFT }) : HStack({ spacing: 8, ...LEFT }, switcher(), Spacer({ minLength: 0 }));
+      : HStack({ spacing: 12, height: h, align: "top" }, Button({ action: "open", args: { id: x.id } }, VStack({ align: "leading", spacing: 2, height: h, ...LEFT }, title(x, h > 90 ? 4 : 2), Spacer({ minLength: 0 }))), VStack({ align: "trailing", spacing: 8, width: 96 }, due(x, { fixedSize: true, frameAlign: "trailing" }), key(x)));
+    const headText = small ? t(bName, 15, "semibold", { ...LEFT }) : HStack({ spacing: 8, ...LEFT }, switcher(), Spacer({ minLength: 0 }), big && asks ? loadKey() : null);
     const corner = !asks && !small, inHead = asks || (small && s.byTap) ? loadKey() : headText;
     const all = big ? List({ id: "tasks", spacing: 0 }, Header({ height: 32 }, headText), list.map(row))
       : ZStack({ align: "topTrailing", ...FULL }, List({ id: "tasks", spacing: 0 }, Header({ height: 32, padding: { trailing: corner ? 36 : 0 } }, inHead), list.map(row)), corner ? again({ width: 36, frameAlign: "trailing" }) : null);

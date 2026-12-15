@@ -2,6 +2,12 @@
 
 The Focus Board matrix on your Home Screen, made with Claude's widgets (beta). It shows your todo boards by quadrant: urgent, important, follow-up and low. You can tick tasks off, open a task to read all of it, and switch between boards or see all of them at once.
 
+<img src="docs/widget-large.png" width="342" alt="Large widget: quadrant tiles with counts, the board button and 3 urgent tasks, each with its date and a Done button">
+<img src="docs/widget-medium.png" width="342" alt="Medium widget: the board button, 1 task with its quadrant and date, and a Done button">
+<img src="docs/widget-small.png" width="162" alt="Small widget: the board name, 1 task, its date and a check button">
+
+(Made-up tasks, drawn by the widget checker, not taken on an iPhone.)
+
 ## What it shows
 
 - **Large:** four tiles with the count of each quadrant. Tap a tile to see its tasks, each with its date and a Done button. Tap a task's title for its full text, its date and when it was added. The board button opens a picker with your boards and "All".
