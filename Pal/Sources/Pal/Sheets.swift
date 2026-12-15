@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import Vision
 
 /// Characters from a sheet: one PNG with 4 x 4 drawings of the same figure on a white background, read in
 /// order (left to right, top to bottom) as one visit. Built in: Resources/Sheets. Your own: any PNG in
@@ -9,6 +10,11 @@ import SwiftUI
 /// A sheet is cut once: the first visit cuts it (well under a second) and keeps the 16 frames in
 /// ~/Library/Caches/Pal, under the sheet's name and date. Later visits, also after a restart, read those.
 /// A changed sheet has a new date, so it is cut again.
+///
+/// Close poses (the bamboo panda) also get three in-between frames per pair, morphed with optical flow, so
+/// details move instead of fading. That runs in the background after the first cut (about 10 seconds the
+/// first time, mostly warming up Apple's Vision) and is cached in a `smooth` folder next to the frames; until
+/// it is ready the plain frames play.
 @MainActor
 public enum Sheets {
     public static var userFolder: URL {
@@ -44,8 +50,9 @@ public enum Sheets {
     }
 
     private static var loaded: [String: SheetFrames] = [:]
+    private static var smoothing: Set<String> = []
 
-    /// The 16 frames of a sheet: from memory, from the cache folder, or cut now.
+    /// The frames of a sheet: from memory, from the cache folder (smooth ones first), or cut now.
     public static func frames(_ name: String) -> SheetFrames? {
         guard let url = url(name),
               let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
@@ -55,10 +62,34 @@ public enum Sheets {
         let stamp = ((url.lastPathComponent as NSString).deletingPathExtension) + "-" + String(Int(date.timeIntervalSince1970))
         let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Pal/\(stamp)", isDirectory: true)
-        let f = SheetFrames.read(cache) ?? SheetCutter.cut(url).map { $0.write(cache); return $0 }
-        if let f { loaded[key] = f }
+        let smooth = cache.appendingPathComponent("smooth", isDirectory: true)
+        removeOldCuts(of: stamp, in: cache.deletingLastPathComponent())
+        if let f = SheetFrames.read(smooth, smooth: true) { loaded[key] = f; return f }
+        guard let f = SheetFrames.read(cache) ?? SheetCutter.cut(url).map({ $0.write(cache); return $0 }) else { return nil }
+        loaded[key] = f
+        if !f.posed && !smoothing.contains(key) {
+            smoothing.insert(key)
+            let plain = f.frames
+            Task.detached(priority: .utility) {
+                guard let s = Morpher.inbetween(plain, steps: 4) else { return }
+                s.write(smooth)
+                await MainActor.run { Sheets.loaded[key] = s }
+            }
+        }
         return f
     }
+
+    /// Older cuts of the same sheet ("panda-bamboo-<other date>") are not needed any more.
+    private static func removeOldCuts(of stamp: String, in folder: URL) {
+        let base = String(stamp[..<stamp.lastIndex(of: "-")!])
+        let items = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for item in items where item != stamp && item.hasPrefix(base + "-") && Int(item.dropFirst(base.count + 1)) != nil {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(item))
+        }
+    }
+
+    /// Cuts every sheet that is not cut yet and starts the in-betweens, so the first visit of each is ready.
+    public static func prepare() { for name in names() { _ = frames(name) } }
 
     private static func pngs(in folder: URL?) -> [String] {
         guard let folder, let items = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
@@ -74,8 +105,13 @@ public final class SheetFrames: @unchecked Sendable {
     /// True when neighbouring frames are far apart (a martial-arts form, not a panda eating): a fade between
     /// such poses looks like two pictures on top of each other, so these play pose to pose with a small hop.
     public let posed: Bool
+    /// True for frames with morphed in-betweens: they cross-fade all the way, with no hold.
+    public let smooth: Bool
 
-    init(_ frames: [CGImage]) { self.frames = frames; posed = Self.overlap(frames) < 0.8 }
+    init(_ frames: [CGImage], smooth: Bool = false) {
+        self.frames = frames; self.smooth = smooth
+        posed = smooth ? false : Self.overlap(frames) < 0.8
+    }
 
     /// How much the shapes of neighbouring frames cover each other, on average: 1 is the same shape.
     /// The bamboo panda is about 0.94, the martial-arts panda about 0.64.
@@ -102,7 +138,7 @@ public final class SheetFrames: @unchecked Sendable {
         return sum / Double(masks.count - 1)
     }
 
-    static func read(_ folder: URL) -> SheetFrames? {
+    static func read(_ folder: URL, smooth: Bool = false) -> SheetFrames? {
         var out: [CGImage] = []
         for i in 0..<64 {
             let url = folder.appendingPathComponent(String(format: "frame-%02d.png", i))
@@ -110,7 +146,7 @@ public final class SheetFrames: @unchecked Sendable {
                   let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { break }
             out.append(img)
         }
-        return out.isEmpty ? nil : SheetFrames(out)
+        return out.isEmpty ? nil : SheetFrames(out, smooth: smooth)
     }
 
     func write(_ folder: URL) {
@@ -329,7 +365,98 @@ public struct SheetFigure: View, Animatable {
         guard n > 1 else { return [(0, 1)] }
         let pos = min(max(step, 0), 1) * Double(n - 1)
         let i = min(Int(pos), n - 2)
-        let fade = min(max((pos - Double(i) - 0.8) / 0.2, 0), 1)   // hold 80%, then a short fade: poses differ a lot
+        // morphed in-betweens are close: fade all the way; plain frames hold 80%, then a short fade
+        let fade = sheet.smooth ? pos - Double(i) : min(max((pos - Double(i) - 0.8) / 0.2, 0), 1)
         return fade < 0.001 ? [(i, 1)] : fade > 0.999 ? [(i + 1, 1)] : [(i, 1), (i + 1, fade)]
+    }
+}
+
+/// In-between frames by optical flow (Apple Vision), as the bear's art/puppet/morph.swift does: both
+/// neighbours are warped part of the way toward each other and blended, so a face or a bamboo stalk moves
+/// instead of fading. Limbs that move far still partly fade.
+enum Morpher {
+    /// `steps` frames per pair (the first is the drawing itself), and the last drawing at the end.
+    static func inbetween(_ frames: [CGImage], steps: Int) -> SheetFrames? {
+        guard frames.count > 1, let w = frames.first?.width, let h = frames.first?.height,
+              frames.allSatisfy({ $0.width == w && $0.height == h }) else { return nil }
+        let px = frames.map { pixels($0, w, h) }
+        var out: [CGImage] = []
+        for k in 0..<(px.count - 1) {
+            let a = px[k], b = px[k + 1]
+            guard let fab = flow(a, b, w, h), let fba = flow(b, a, w, h) else { return nil }
+            out.append(frames[k])
+            for s in 1..<steps {
+                let t = Double(s) / Double(steps)
+                var o = [Float](repeating: 0, count: w * h * 4)
+                for y in 0..<h { for x in 0..<w {
+                    let i = y * w + x
+                    sample(a, w, h, Double(x) - t * Double(fab[i * 2]), Double(y) - t * Double(fab[i * 2 + 1]), &o, i * 4, Float(1 - t))
+                    sample(b, w, h, Double(x) - (1 - t) * Double(fba[i * 2]), Double(y) - (1 - t) * Double(fba[i * 2 + 1]), &o, i * 4, Float(t))
+                } }
+                guard let img = image(o, w, h, grey: false) else { return nil }
+                out.append(img)
+            }
+        }
+        out.append(frames[frames.count - 1])
+        return SheetFrames(out, smooth: true)
+    }
+
+    private static let space = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    private static func pixels(_ img: CGImage, _ w: Int, _ h: Int) -> [Float] {
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        px.withUnsafeMutableBytes { b in
+            CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        return px.map { Float($0) / 255 }
+    }
+
+    /// RGBA image; `grey` puts the figure on middle grey (what the flow is measured on).
+    private static func image(_ img: [Float], _ w: Int, _ h: Int, grey: Bool) -> CGImage? {
+        var px = [UInt8](repeating: 0, count: w * h * 4)
+        for i in 0..<(w * h) {
+            let al = img[i * 4 + 3]
+            for k in 0..<4 {
+                var v = img[i * 4 + k]
+                if grey { v = k == 3 ? 1 : v + (1 - al) * 0.5 }
+                px[i * 4 + k] = UInt8(max(0, min(255, (v * 255).rounded())))
+            }
+        }
+        return px.withUnsafeMutableBytes { b in
+            CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+    }
+
+    /// Optical flow from the first picture to the second, x right, y down, one vector per pixel.
+    private static func flow(_ from: [Float], _ to: [Float], _ w: Int, _ h: Int) -> [Float]? {
+        guard let target = image(to, w, h, grey: true), let source = image(from, w, h, grey: true) else { return nil }
+        let req = VNGenerateOpticalFlowRequest(targetedCGImage: target, options: [:])
+        req.computationAccuracy = .high
+        req.outputPixelFormat = kCVPixelFormatType_TwoComponent32Float
+        guard (try? VNImageRequestHandler(cgImage: source, options: [:]).perform([req])) != nil,
+              let pb = req.results?.first?.pixelBuffer,
+              CVPixelBufferGetWidth(pb) == w, CVPixelBufferGetHeight(pb) == h else { return nil }
+        CVPixelBufferLockBaseAddress(pb, .readOnly); defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pb) else { return nil }
+        let rb = CVPixelBufferGetBytesPerRow(pb)
+        var f = [Float](repeating: 0, count: w * h * 2)
+        for y in 0..<h {
+            let row = base.advanced(by: y * rb).assumingMemoryBound(to: Float.self)
+            for x in 0..<(w * 2) { f[y * w * 2 + x] = row[x] }
+        }
+        return f
+    }
+
+    @inline(__always)
+    private static func sample(_ img: [Float], _ w: Int, _ h: Int, _ x: Double, _ y: Double, _ o: inout [Float], _ at: Int, _ wgt: Float) {
+        let x0 = Int(floor(x)), y0 = Int(floor(y)), fx = Float(x - Double(x0)), fy = Float(y - Double(y0))
+        for (dx, dy, ww) in [(0, 0, (1 - fx) * (1 - fy)), (1, 0, fx * (1 - fy)), (0, 1, (1 - fx) * fy), (1, 1, fx * fy)] {
+            let xx = x0 + dx, yy = y0 + dy
+            guard xx >= 0, xx < w, yy >= 0, yy < h, ww > 0 else { continue }
+            let j = (yy * w + xx) * 4
+            for k in 0..<4 { o[at + k] += img[j + k] * ww * wgt }
+        }
     }
 }
