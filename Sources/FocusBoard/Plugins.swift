@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import CryptoKit
 
 /// Plugins: small programs in the plugins folder (~/Library/Application Support/FocusBoard/plugins) that
 /// Focus Board runs now and then and shows as a card. Only the ones listed under "plugins" in config.json
@@ -155,12 +156,18 @@ final class Plugins: ObservableObject {
 
     struct Failure: Error { var message: String }
 
-    private nonisolated static func execute(_ p: AppConfig.PluginConfig, force: Bool, action: (String, String, String?)? = nil) async -> Result<Card?, Failure> {
+    nonisolated static func execute(_ p: AppConfig.PluginConfig, force: Bool, action: (String, String, String?)? = nil) async -> Result<Card?, Failure> {
         let fm = FileManager.default
         try? fm.createDirectory(at: AppPaths.plugins, withIntermediateDirectories: true)
+        guard safeName(p.name) else { return .failure(.init(message: "the name must be a plain file name, without / or ..")) }
         var script = find(p.name)
         if script == nil, let s = p.url, let url = URL(string: s), url.scheme == "https" {
-            do { script = try await download(url, name: p.name) } catch { return .failure(.init(message: "download failed: \(error.localizedDescription)")) }
+            guard let sum = p.sha256, !sum.isEmpty else {
+                return .failure(.init(message: "not downloaded: add \"sha256\" for the file at its url (see the README)"))
+            }
+            do { script = try await download(url, name: p.name, sha256: sum) } catch {
+                return .failure(.init(message: "download failed: \((error as? Failure)?.message ?? error.localizedDescription)"))
+            }
         }
         guard let script else { return .failure(.init(message: "not found in \(AppPaths.plugins.path)")) }
 
@@ -233,9 +240,18 @@ final class Plugins: ObservableObject {
         return files.first { $0.lastPathComponent == name } ?? files.first { $0.deletingPathExtension().lastPathComponent == name }
     }
 
-    private nonisolated static func download(_ url: URL, name: String) async throws -> URL {
+    /// A plugin name becomes a file name in the plugins folder: no folders, no way out of it.
+    private nonisolated static func safeName(_ name: String) -> Bool {
+        !name.isEmpty && !name.contains("/") && !name.contains("..") && !name.hasPrefix(".")
+    }
+
+    private nonisolated static func download(_ url: URL, name: String, sha256: String) async throws -> URL {
         let (data, resp) = try await URLSession.shared.data(from: url)
         if let h = resp as? HTTPURLResponse, h.statusCode != 200 { throw Failure(message: "HTTP \(h.statusCode)") }
+        let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard got == sha256.lowercased() else {
+            throw Failure(message: "the file at the url does not match its sha256, so it was not installed (got \(got))")
+        }
         let ext = url.pathExtension.isEmpty ? "" : "." + url.pathExtension
         let dest = AppPaths.plugins.appendingPathComponent(name + ext)
         try data.write(to: dest)

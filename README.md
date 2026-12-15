@@ -38,7 +38,7 @@ Click a task, in Today or in the matrix, to see everything about it: quadrant, n
 
 ### Focus mode
 
-*Start focus* opens a small panel that stays on top of your other windows, with the first task of Today and a Pomodoro timer: 25 minutes of focus, 5 minutes of break, a long break of 15 after four rounds (all adjustable in the gear menu). The dots count the focus periods you did today. The buttons pause, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. A sound marks the end of each focus period and break. The panel never takes the keyboard away from what you are working on. A planned block on the Day tab starts the same panel by itself, timed to the block instead of 25 minutes (see [Day](#day-give-your-tasks-a-time)).
+*Start focus* opens a small panel that stays on top of your other windows, with the first task of Today and a Pomodoro timer: 25 minutes of focus, 5 minutes of break, a long break of 15 after four rounds (all adjustable in the gear menu). The dots count the focus periods you did today. The buttons pause, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. A sound marks the end of each focus period and break. The panel never takes the keyboard away from what you are working on. A planned block on the Today tab starts the same panel by itself, timed to the block instead of 25 minutes (see [Day plan](#day-plan-give-your-tasks-a-time)).
 
 The tomato in the panel follows the timer: determined, with a headband, while you focus; a blank look when paused; dozing during a break; cheering when a focus period is done; eyes wide when the break is over.
 
@@ -58,7 +58,7 @@ You can pick another Focus than Do Not Disturb in the shortcuts, such as *Work*,
 
 ### Calendar: today and the week ahead
 
-Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Day tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event to open it in the Calendar app; right-click for its location, attendees and notes here (also on the Day tab). macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
+Two columns side by side. *Today* lists all-day events first, dims what is over and draws a red line at the current time; *Upcoming* shows the next seven days. The events come from macOS Calendar, so every account you added there (iCloud, Google, Exchange) shows up; Focus Board only reads them. Hide calendars you don't need in the *Calendars* menu (here or on the Today tab); calendars you switch off in the Calendar app still reach other apps, so choose them here. Click an event to open it in the Calendar app; right-click for its location, attendees and notes here (also on the Today tab). macOS asks for calendar access the first time you open the tab, and again only if the app's signature changes (see [Build](#build)).
 
 <img src="docs/calendar.png" width="736" alt="Calendar: today's events with a now-line at 13:40 next to the coming seven days">
 
@@ -193,7 +193,8 @@ Turn a plugin on in `config.json`:
 ```json
 "plugins": [
   {"name": "photos-of-the-day", "everyMinutes": 60, "place": "checkin",
-   "url": "https://raw.githubusercontent.com/barrynauta/mac-apps/main/focus-board/plugins/photos-of-the-day.swift",
+   "url": "https://raw.githubusercontent.com/barrynauta/mac-apps/4f73d4f532522052143ba0d78b9a62a531e387d8/focus-board/plugins/photos-of-the-day.swift",
+   "sha256": "0e676b0112782fcac2271f4703bfcf34e195e51eb778921db97517d2bd537579",
    "options": {"pick": "on-this-day"}}
 ]
 ```
@@ -201,7 +202,8 @@ Turn a plugin on in `config.json`:
 | Field | What |
 |---|---|
 | `name` | the program's file name in `~/Library/Application Support/FocusBoard/plugins/`, with or without its extension |
-| `url` | optional: where to download it from when it is not in the plugins folder yet. Downloaded once, never updated; to update, delete the file |
+| `url` | optional: where to download it from when it is not in the plugins folder yet. Downloaded once, never updated; to update, delete the file. Point it at a commit (as above), not at `main`, so the file cannot change under you |
+| `sha256` | required with `url`: the SHA-256 of that file. A download that does not match is not installed, and a `url` without it is not downloaded. Get it with `curl -fsSL <url> \| shasum -a 256` after reading the file |
 | `everyMinutes` | how often it runs (default 60). The daily image fetches only once a day, whatever this says |
 | `place` | where the card shows: `checkin`, the Check-in tab (picture cards in a column on the right; the tab shows only when a plugin uses it), or `today`, above the day plan |
 | `options` | handed to the program as environment variables `FOCUSBOARD_OPTION_<NAME>`, e.g. `FOCUSBOARD_OPTION_PICK` (the daily image takes `lang`, default `en`) |
@@ -236,6 +238,7 @@ The matrix also works as a Home Screen widget on the iPhone, made with Claude's 
     .build/release/FocusBoard --dump [--all]          # what the app reads, with the quadrant of each task
     .build/release/FocusBoard --addtest tasks "Text"  # add a task to Today
     FOCUSBOARD_HOME=/tmp/fb .build/release/FocusBoard --dump   # use another data folder
+    .build/release/FocusBoard --plugintest <name>     # run one plugin from config.json once and print its card or error
     ./make_screenshots.sh                              # redo the pictures in docs/ from made-up tasks and events
 
 ## Licence
