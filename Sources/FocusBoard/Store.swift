@@ -457,6 +457,15 @@ final class Store: ObservableObject {
         config.save()
     }
 
+    /// Who comes for "pal" and "posture" (gear menu, Character); written to config.json, counts from the next
+    /// visit. Starts from the file as it is now, so a hand edit made while the app runs is kept.
+    func setCharacter(_ c: PalCharacter) {
+        var fresh = AppConfig.load()
+        fresh.character = c.setting
+        fresh.save()
+        config.character = c.setting
+    }
+
     func resetQuadrants() {
         config.quadrants = QuadrantDef.classic
         config.save()
