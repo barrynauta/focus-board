@@ -159,10 +159,27 @@ struct AppConfig: Codable {
         return (try? JSONDecoder().decode(AppConfig.self, from: d)) ?? AppConfig()
     }
 
-    func save() {
+    /// Why config.json cannot be used, if it exists but does not decode (a typo after a hand edit).
+    /// The app then runs on its defaults and refuses to save, so the file is never replaced by them.
+    static func problem() -> String? {
+        guard let d = try? Data(contentsOf: AppPaths.config) else { return nil }
+        do { _ = try JSONDecoder().decode(AppConfig.self, from: d); return nil } catch {
+            return "config.json could not be read, so Focus Board runs on its defaults and will not write over it. "
+                + "Fix the file (or remove it) and restart. Details: \(error)"
+        }
+    }
+
+    struct SaveError: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
+    /// Writes config.json; throws instead of failing silently, and never overwrites a file it cannot read.
+    func save() throws {
+        if let p = AppConfig.problem() { throw SaveError(message: p) }
         AppPaths.ensureFolder()
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        if let d = try? enc.encode(self) { try? d.write(to: AppPaths.config, options: .atomic) }
+        try enc.encode(self).write(to: AppPaths.config, options: .atomic)
     }
 
     var usesMarkdown: Bool { source == "markdown" && markdown != nil }
