@@ -118,7 +118,10 @@ struct AppConfig: Codable {
         /// Where the card shows: "today" (top of the Today tab, the only place so far).
         var place: String? = nil
         /// Where to download the script from when it is not in the plugins folder yet (once, never updated).
+        /// Pin it to a commit, not a branch, so it cannot change under you.
         var url: String? = nil
+        /// SHA-256 of the file at `url`, in hex. Required for a download: a file that does not match is not installed.
+        var sha256: String? = nil
         /// Passed to the script as environment variables FOCUSBOARD_OPTION_<NAME IN CAPITALS>.
         var options: [String: String]? = nil
     }

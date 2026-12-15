@@ -62,6 +62,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             exit(0)
         }
+        if let i = args.firstIndex(of: "--plugintest"), i + 1 < args.count {
+            // --plugintest <name>: run one plugin from config.json once (downloading it if needed), print the result
+            NSApp.setActivationPolicy(.accessory)
+            let name = args[i + 1]
+            Task {
+                guard let p = AppConfig.load().plugins.first(where: { $0.name == name }) else { print("not in config.json: \(name)"); exit(1) }
+                switch await Plugins.execute(p, force: true) {
+                case .success(let card): print("card: \(card?.title ?? card?.text ?? "(none)")")
+                case .failure(let f): print("error: \(f.message)")
+                }
+                exit(0)
+            }
+            return
+        }
         if let i = args.firstIndex(of: "--screenshots"), i + 1 < args.count {
             NSApp.setActivationPolicy(.accessory)
             let out = URL(fileURLWithPath: args[i + 1])
