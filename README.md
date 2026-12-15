@@ -97,7 +97,7 @@ Needs macOS 14 and the Swift toolchain (Xcode or the command line tools).
     ./make_app.sh
     open ~/Applications/FocusBoard.app
 
-`make_app.sh` builds a release binary, wraps it in an app bundle, signs it and installs it in `~/Applications`.
+`make_app.sh` builds a release binary, wraps it in an app bundle, signs it and installs it in `~/Applications`. It builds with `../shared/Pal` (the bear and the panda, shared with Posture Pal), so keep the folders side by side as in this repository.
 
 **Signing.** macOS ties privacy permissions, such as calendar access, to the app's signature. An ad hoc signature changes with every build, so macOS would ask again after each rebuild. The script therefore signs with a local code-signing certificate when the login keychain has one (name in `SIGN_IDENTITY`, default `Barry Local Code Signing`), and falls back to ad hoc otherwise. To make your own, once:
 
@@ -167,6 +167,7 @@ Focus Board is a todo matrix with a Today list at heart; the rest is optional, i
 | `tomato` | `true` | the tomato in the focus panel |
 | `posture` | `false` | posture nudges, as in [Posture Pal](../posture-pal/): after 20 minutes of active time at the Mac (locked screen, sleep or two minutes away start the count again) the bear steps in at the bottom right, bows and reminds you to sit tall. During a call (camera or microphone in use) it waits. The gear menu shows when the next one comes, and has *Show the bear now*, snooze and the interval |
 | `pal` | `false` | the same bear bows at the start and end of each focus period |
+| `character` | `"bear"` | who comes for `posture` and `pal`: `"bear"`, or `"panda"`, who eats bamboo and cheers (see [Posture Pal](../posture-pal/#bear-or-panda)) |
 
 ```json
 { "pomodoro": true, "tomato": true, "posture": true, "pal": true }

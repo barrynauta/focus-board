@@ -4,7 +4,8 @@ import PackageDescription
 let package = Package(
     name: "FocusBoard",
     platforms: [.macOS(.v14)],
+    dependencies: [.package(path: "../shared/Pal")],
     targets: [
-        .executableTarget(name: "FocusBoard", path: "Sources/FocusBoard")
+        .executableTarget(name: "FocusBoard", dependencies: [.product(name: "Pal", package: "Pal")], path: "Sources/FocusBoard")
     ]
 )

@@ -1,4 +1,5 @@
 import AppKit
+import Pal
 import SwiftUI
 
 /// `FOCUSBOARD_HOME=<empty folder> FocusBoard --screenshots <out folder>`: fills the empty data folder

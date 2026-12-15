@@ -1,4 +1,5 @@
 import AppKit
+import Pal
 import Foundation
 
 /// The app's own data: Today, focus time, ticked tasks for undo, settings. In data.json in the app

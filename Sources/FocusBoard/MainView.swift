@@ -1,3 +1,4 @@
+import Pal
 import ServiceManagement
 import SwiftUI
 
@@ -137,14 +138,14 @@ struct MainView: View {
                     ForEach([10, 15, 20, 30], id: \.self) { Text("\($0) minutes").tag($0) }
                 }
                 if store.config.pal {
-                    Toggle("Bear bows at start and end of a focus period", isOn: Binding(get: { store.data.settings.palBows }, set: { store.setPalBows($0) }))
+                    Toggle(PalCharacter(setting: store.config.character) == .panda ? "Panda visits at start and end of a focus period" : "Bear bows at start and end of a focus period", isOn: Binding(get: { store.data.settings.palBows }, set: { store.setPalBows($0) }))
                 }
     }
 
     /// Posture nudges (config "posture": true): what is next, the bear now, snooze, interval.
     @ViewBuilder private var postureItems: some View {
         Text(posture.statusLine)
-        Button("Show the bear now") { posture.showNow() }
+        Button("Show the \(PalCharacter(setting: store.config.character).rawValue) now") { posture.showNow() }
         if posture.isSnoozed {
             Button("Resume posture nudges") { posture.resume() }
         } else {
