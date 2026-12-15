@@ -109,6 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Store.shared.start()
             // read config.json at each visit: a new "character" counts from the next visit, no restart
             PalPresenter.shared.choose = { PalCharacter(setting: AppConfig.load().character) }
+            Sheets.prepare()   // cut new sheets now and make their in-betweens in the background
             BlockReminders.shared.start()
             Plugins.shared.start(Store.shared.config.plugins)
             if Store.shared.config.posture { Posture.shared.start() }
