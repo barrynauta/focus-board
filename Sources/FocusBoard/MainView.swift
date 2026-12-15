@@ -549,6 +549,7 @@ extension TaskDetail {
             .replacingOccurrences(of: "{path}", with: path.isEmpty ? "a local task" : path)
             .replacingOccurrences(of: "{line}", with: line.isEmpty ? "?" : line)
         let cwd = ((cfg?.cwd ?? "~") as NSString).expandingTildeInPath
+        if cfg?.terminal?.lowercased() == "warp" { openInWarp(prompt: String(prompt.prefix(5000)), cwd: cwd); return }
         // Encode everything but letters, digits and -._~ so "&", "=", "+" and line breaks survive.
         let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~")).intersection(CharacterSet(charactersIn: Unicode.Scalar(0)..<Unicode.Scalar(128)))
         func enc(_ v: String) -> String { v.addingPercentEncoding(withAllowedCharacters: safe) ?? "" }
@@ -556,6 +557,46 @@ extension TaskDetail {
         if let u = c?.url {
             if NSWorkspace.shared.urlForApplication(toOpen: u) != nil { NSWorkspace.shared.open(u) }
             else { store.error = "Claude Code's link handler is not installed: send one message in an interactive claude session once." }
+        }
+    }
+}
+
+extension TaskDetail {
+    /// Warp has no link that runs a command, but a tab config does (docs.warp.dev, Tab Configs): write the
+    /// prompt to a file, write ~/.warp/tab_configs/focus_board_claude.toml with a pane in cwd that runs
+    /// claude with that prompt, then open warp://tab_config/focus_board_claude.
+    func openInWarp(prompt: String, cwd: String) {
+        let promptFile = AppPaths.folder.appendingPathComponent("claude-prompt.txt")
+        let tabs = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".warp/tab_configs")
+        func toml(_ v: String) -> String {
+            "\"" + v.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        }
+        let shellPath = "'" + promptFile.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let config = """
+        # Written by Focus Board for "Send to Claude"; rewritten on every send.
+        name = "Claude: Focus Board task"
+        title = "Claude"
+
+        [[panes]]
+        id = "claude"
+        type = "terminal"
+        is_focused = true
+        directory = \(toml(cwd))
+        commands = [\(toml("claude \"$(cat " + shellPath + ")\""))]
+
+        """
+        do {
+            AppPaths.ensureFolder()
+            try prompt.write(to: promptFile, atomically: true, encoding: .utf8)
+            try FileManager.default.createDirectory(at: tabs, withIntermediateDirectories: true)
+            try config.write(to: tabs.appendingPathComponent("focus_board_claude.toml"), atomically: true, encoding: .utf8)
+        } catch {
+            store.error = "Could not prepare the Warp tab: \(error.localizedDescription)"; return
+        }
+        if let u = URL(string: "warp://tab_config/focus_board_claude"), NSWorkspace.shared.urlForApplication(toOpen: u) != nil {
+            NSWorkspace.shared.open(u)
+        } else {
+            store.error = "Warp is not installed, or does not handle warp:// links."
         }
     }
 }
