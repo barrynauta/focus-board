@@ -32,6 +32,8 @@ A task you don't get to stays in the matrix. Right-click it in *To plan* or on t
 
 Click a task, in Today or in the matrix, to see everything about it: quadrant, notes, when it was added and how long you focused on it. From here you can move it, tick it off, take it off Today, or edit its text and notes.
 
+*Send to Claude* opens [Claude Code](https://code.claude.com/docs/en/deep-links) in your terminal with a prompt about the task filled in: the task's line and where it is. The prompt asks Claude to analyse the task first and to start only after you say yes, and to tick the task off on its board line when it is done. Nothing is sent until you press Enter. Change the prompt and the folder Claude Code starts in with `claude` in `config.json` (see [Markdown task lists](#markdown-task-lists-instead-of-tasksjson)).
+
 <img src="docs/detail.png" width="436" alt="Details of a task: quadrant chip, notes, added date, focus time, and buttons">
 
 ### Focus mode
@@ -153,7 +155,7 @@ List the files in a JSON file:
 }
 ```
 
-`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), the parts below, `plugins` (see [Plugins](#plugins)) `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading) and `markdown.openAt` (the link that opens a board file at a task's line, with `{path}` and `{line}`; default `vscode://file{path}:{line}`, `""` opens the file in its default app).
+`quadrants` are the four cells, in the order top left, top right, bottom left, bottom right; `folded` are extra lists shown collapsed under the matrix. Colours: red, orange, yellow, green, mint, teal, cyan, blue, indigo, purple, pink, brown, gray. Other optional fields: `dataFile` (where `data.json` lives), the parts below, `plugins` (see [Plugins](#plugins)) `markdown.appendToFirstBlock` (boards where new tasks go at the end of the first block instead of under the first `##` heading) and `markdown.openAt` (the link that opens a board file at a task's line, with `{path}` and `{line}`; default `vscode://file{path}:{line}`, `""` opens the file in its default app). `claude.cwd` is the folder *Send to Claude* starts Claude Code in (default your home folder) and `claude.prompt` its prompt, with `{task}`, `{board}`, `{path}` and `{line}`.
 
 On markdown boards, moving a task to another quadrant (drag or right-click) changes its priority tag on the line (`#urgent`, `#important`, `#followup`, `#low`, by the `rules`). A move that no tag can make, such as out of a list a board rule fills, is refused with a message.
 

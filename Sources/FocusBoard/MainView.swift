@@ -506,6 +506,8 @@ struct TaskDetail: View {
                     Button("Open board file") { openAtLine(b) }
                         .help("Opens the board file at this task's line")
                 }
+                Button("Send to Claude") { sendToClaude(); dismiss() }
+                    .help("Opens Claude Code with this task filled in: it analyses first and asks before it starts")
             }
             .controlSize(.small)
         }
@@ -528,6 +530,33 @@ extension TaskDetail {
             }
         }
         NSWorkspace.shared.open(b.path)
+    }
+}
+
+extension TaskDetail {
+    /// Open Claude Code on this task (15 Dec 2026), through its claude-cli://open link: the prompt is filled in,
+    /// never sent, so nothing happens until you press Enter. Prompt and folder come from "claude" in config.json.
+    func sendToClaude() {
+        let cfg = store.config.claude
+        var path = "", line = ""
+        if let b = board, !isLocal {
+            path = b.path.path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
+            line = BoardFiles.lineNumber(of: item, in: b).map(String.init) ?? ""
+        }
+        let prompt = (cfg?.prompt ?? AppConfig.ClaudeConfig.defaultPrompt)
+            .replacingOccurrences(of: "{task}", with: isLocal ? item.detail : item.raw)
+            .replacingOccurrences(of: "{board}", with: board?.title ?? item.board)
+            .replacingOccurrences(of: "{path}", with: path.isEmpty ? "a local task" : path)
+            .replacingOccurrences(of: "{line}", with: line.isEmpty ? "?" : line)
+        let cwd = ((cfg?.cwd ?? "~") as NSString).expandingTildeInPath
+        // Encode everything but letters, digits and -._~ so "&", "=", "+" and line breaks survive.
+        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~")).intersection(CharacterSet(charactersIn: Unicode.Scalar(0)..<Unicode.Scalar(128)))
+        func enc(_ v: String) -> String { v.addingPercentEncoding(withAllowedCharacters: safe) ?? "" }
+        let c = URLComponents(string: "claude-cli://open?cwd=\(enc(cwd))&q=\(enc(String(prompt.prefix(5000))))")
+        if let u = c?.url {
+            if NSWorkspace.shared.urlForApplication(toOpen: u) != nil { NSWorkspace.shared.open(u) }
+            else { store.error = "Claude Code's link handler is not installed: send one message in an interactive claude session once." }
+        }
     }
 }
 

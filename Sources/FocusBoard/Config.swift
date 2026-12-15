@@ -72,6 +72,9 @@ struct AppConfig: Codable {
     /// a sheet. Read again at each visit.
     var character: String = "bear"
     var markdown: MarkdownConfig? = nil
+    /// "Send to Claude" in a task's details: opens Claude Code with a prompt about the task, filled in but
+    /// not sent (you press Enter). Leave out for the defaults.
+    var claude: ClaudeConfig? = nil
     /// Scripts in the plugins folder that show a card in the app (see Plugins.swift). Only listed ones run.
     var plugins: [PluginConfig] = []
 
@@ -88,6 +91,23 @@ struct AppConfig: Codable {
         /// Which quadrant an item lands in; the first rule that matches wins. A rule has "board" and/or
         /// "tag" (urgent, important, followup, low, or "none" for lines without a tag) and "quadrant".
         var rules: [Rule] = Rule.defaults
+    }
+
+    struct ClaudeConfig: Codable {
+        /// Folder Claude Code starts in (absolute or ~); default your home folder.
+        var cwd: String? = nil
+        /// The prompt. {task} is the task's full line, {board} the board title, {path} the board file and
+        /// {line} the line number ("" for local tasks). Default: ClaudeConfig.defaultPrompt.
+        var prompt: String? = nil
+
+        static let defaultPrompt = """
+        A task from my to-do board "{board}" ({path}, line {line}):
+
+        {task}
+
+        First analyse it: what is already done, what is left, and how you would do it, in a few lines. \
+        Do not start on the task itself until I say yes. When the task is finished, tick it off on its board line.
+        """
     }
 
     struct PluginConfig: Codable, Hashable {
