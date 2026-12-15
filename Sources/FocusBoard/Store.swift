@@ -97,6 +97,7 @@ final class Store: ObservableObject {
     // MARK: lifecycle
 
     func start() {
+        if let p = AppConfig.problem() { error = p }
         configure()
         load()
         reload()
@@ -144,7 +145,12 @@ final class Store: ObservableObject {
         data.pomodoros.removeAll { $0 < cutoff }
         data.plan.removeAll { $0.start < cutoff }
         AppPaths.ensureFolder()
-        if let d = try? enc.encode(data) { try? d.write(to: sidecarURL, options: .atomic) }
+        do {
+            try enc.encode(data).write(to: sidecarURL, options: .atomic)
+        } catch {
+            // in memory the change stands; say so instead of losing it silently at the next start
+            self.error = "Could not save your plan and log to \(sidecarURL.path): \(error.localizedDescription)"
+        }
         BlockReminders.shared.sync()
     }
 
@@ -454,7 +460,7 @@ final class Store: ObservableObject {
     func updateQuadrant(_ q: QuadrantDef) {
         if let i = config.quadrants.firstIndex(where: { $0.id == q.id }) { config.quadrants[i] = q }
         else if let i = config.folded.firstIndex(where: { $0.id == q.id }) { config.folded[i] = q }
-        config.save()
+        saveConfig(config)
     }
 
     /// Who comes for "pal" and "posture" (gear menu, Character); written to config.json, counts from the next
@@ -462,13 +468,17 @@ final class Store: ObservableObject {
     func setCharacter(_ c: PalCharacter) {
         var fresh = AppConfig.load()
         fresh.character = c.setting
-        fresh.save()
+        saveConfig(fresh)
         config.character = c.setting
     }
 
     func resetQuadrants() {
         config.quadrants = QuadrantDef.classic
-        config.save()
+        saveConfig(config)
+    }
+
+    private func saveConfig(_ c: AppConfig) {
+        do { try c.save() } catch { self.error = "Could not save the settings: " + error.localizedDescription }
     }
 
     private var palOn: Bool { config.pal && data.settings.palBows }
