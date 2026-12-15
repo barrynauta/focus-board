@@ -167,7 +167,7 @@ Focus Board is a todo matrix with a Today list at heart; the rest is optional, i
 | `tomato` | `true` | the tomato in the focus panel |
 | `posture` | `false` | posture nudges, as in [Posture Pal](../posture-pal/): after 20 minutes of active time at the Mac (locked screen, sleep or two minutes away start the count again) the bear steps in at the bottom right, bows and reminds you to sit tall. During a call (camera or microphone in use) it waits. The gear menu shows when the next one comes, and has *Show the bear now*, snooze and the interval |
 | `pal` | `false` | the same bear bows at the start and end of each focus period |
-| `character` | `"bear"` | who comes for `posture` and `pal`: `"bear"`, `"panda-bamboo"`, `"panda-martial-arts"`, `"random"` (another one each visit), the name of your own sheet in `~/Library/Application Support/Pal/Characters`, or a path to a sheet. Read at each visit, so a change counts without a restart. See [Posture Pal](../posture-pal/#characters) for making your own |
+| `character` | `"bear"` | who comes for `posture` and `pal`: `"bear"`, `"panda-bamboo"`, `"panda-martial-arts"`, `"random"` (another one each visit), the name of your own sheet in `~/Library/Application Support/Pal/Characters`, or a path to a sheet. Also in the gear menu under *Character*, with *Add your own character...*. Read at each visit, so a change counts without a restart. See [Posture Pal](../posture-pal/#characters) for making your own |
 
 ```json
 { "pomodoro": true, "tomato": true, "posture": true, "pal": true }

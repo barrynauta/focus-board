@@ -88,6 +88,7 @@ struct MainView: View {
             Menu {
                 if store.config.pomodoro { pomodoroItems; Divider() }
                 if store.config.posture { postureItems; Divider() }
+                if store.config.pal || store.config.posture { characterItems; Divider() }
                 Toggle("Remind me of planned blocks", isOn: Binding(get: { store.data.settings.blockReminders },
                                                                     set: { store.setBlockReminders($0) }))
                 if store.config.pomodoro {
@@ -140,6 +141,15 @@ struct MainView: View {
                 if store.config.pal {
                     Toggle("Pal visits at start and end of a focus period", isOn: Binding(get: { store.data.settings.palBows }, set: { store.setPalBows($0) }))
                 }
+    }
+
+    /// Who comes for the bows and the posture nudges: the bear, a sheet, your own, or Random (config "character").
+    @ViewBuilder private var characterItems: some View {
+        Picker("Character", selection: Binding(get: { PalCharacter(setting: AppConfig.load().character) },
+                                               set: { store.setCharacter($0) })) {
+            ForEach(PalCharacter.all) { Text($0.name).tag($0) }
+        }
+        Button("Add your own character...") { Sheets.openUserFolder() }
     }
 
     /// Posture nudges (config "posture": true): what is next, the bear now, snooze, interval.
