@@ -107,7 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         MainActor.assumeIsolated {
             Store.shared.start()
-            PalPresenter.shared.character = PalCharacter(setting: Store.shared.config.character)
+            // read config.json at each visit: a new "character" counts from the next visit, no restart
+            PalPresenter.shared.choose = { PalCharacter(setting: AppConfig.load().character) }
             BlockReminders.shared.start()
             Plugins.shared.start(Store.shared.config.plugins)
             if Store.shared.config.posture { Posture.shared.start() }

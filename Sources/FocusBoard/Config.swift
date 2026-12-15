@@ -67,7 +67,9 @@ struct AppConfig: Codable {
     /// Posture nudges, as in Posture Pal: after so many minutes of active time at the Mac the bear steps in,
     /// bows and reminds you to sit tall. Waits during calls; the interval and snooze are in the gear menu.
     var posture: Bool = false
-    /// Who steps in for "pal" and "posture": "bear" (default) or "panda".
+    /// Who steps in for "pal" and "posture": "bear" (default), "random", the name of a sheet ("panda-bamboo",
+    /// "panda-martial-arts", or one of your own in ~/Library/Application Support/Pal/Characters) or a path to
+    /// a sheet. Read again at each visit.
     var character: String = "bear"
     var markdown: MarkdownConfig? = nil
     /// Scripts in the plugins folder that show a card in the app (see Plugins.swift). Only listed ones run.
