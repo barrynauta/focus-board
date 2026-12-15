@@ -71,8 +71,36 @@ public enum Sheets {
 public final class SheetFrames: @unchecked Sendable {
     public let frames: [CGImage]
     public var aspect: CGFloat { frames.first.map { CGFloat($0.width) / CGFloat($0.height) } ?? 1 }
+    /// True when neighbouring frames are far apart (a martial-arts form, not a panda eating): a fade between
+    /// such poses looks like two pictures on top of each other, so these play pose to pose with a small hop.
+    public let posed: Bool
 
-    init(_ frames: [CGImage]) { self.frames = frames }
+    init(_ frames: [CGImage]) { self.frames = frames; posed = Self.overlap(frames) < 0.8 }
+
+    /// How much the shapes of neighbouring frames cover each other, on average: 1 is the same shape.
+    /// The bamboo panda is about 0.94, the martial-arts panda about 0.64.
+    static func overlap(_ frames: [CGImage]) -> Double {
+        let n = 48
+        let masks: [[Bool]] = frames.map { img in
+            var px = [UInt8](repeating: 0, count: n * n * 4)
+            px.withUnsafeMutableBytes { buf in
+                let ctx = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                ctx.interpolationQuality = .medium
+                ctx.draw(img, in: CGRect(x: 0, y: 0, width: n, height: n))
+            }
+            return (0..<n * n).map { px[$0 * 4 + 3] > 80 }
+        }
+        guard masks.count > 1 else { return 1 }
+        var sum = 0.0
+        for (a, b) in zip(masks, masks.dropFirst()) {
+            var both = 0, either = 0
+            for i in a.indices { if a[i] && b[i] { both += 1 }; if a[i] || b[i] { either += 1 } }
+            sum += either == 0 ? 1 : Double(both) / Double(either)
+        }
+        return sum / Double(masks.count - 1)
+    }
 
     static func read(_ folder: URL) -> SheetFrames? {
         var out: [CGImage] = []
@@ -235,8 +263,10 @@ enum SheetCutter {
     }
 }
 
-/// A sheet character on screen. `step` runs from 0 (the first frame) to 1 (the last); each frame holds for
-/// a moment, then the next one fades in quickly over it.
+/// A sheet character on screen. `step` runs from 0 (the first frame) to 1 (the last). Close poses hold for a
+/// moment, then the next one fades in quickly over it. Far-apart poses (`posed`) switch pose to pose: the
+/// figure dips and squashes a little, the pose changes at the bottom of the dip, and it pops back up, a
+/// tenth of a second or so, which the eye reads as a quick move.
 public struct SheetFigure: View, Animatable {
     public var step: Double
     let sheet: SheetFrames
@@ -261,14 +291,37 @@ public struct SheetFigure: View, Animatable {
                 .frame(width: size.width * 0.5, height: 10)
                 .blur(radius: 1.2)
                 .offset(y: size.height / 2 - 6)
-            ForEach(layers, id: \.0) { (i, opacity) in
+            if sheet.posed {
+                let (i, squash) = pose
                 Image(decorative: sheet.frames[i], scale: 1).resizable().interpolation(.high)
                     .frame(width: size.width, height: size.height)
-                    .opacity(opacity)
+                    .scaleEffect(x: 1 + 0.03 * squash, y: 1 - 0.05 * squash, anchor: .bottom)
+            } else {
+                ForEach(layers, id: \.0) { (i, opacity) in
+                    Image(decorative: sheet.frames[i], scale: 1).resizable().interpolation(.high)
+                        .frame(width: size.width, height: size.height)
+                        .opacity(opacity)
+                }
             }
         }
         .frame(width: size.width, height: size.height)
         .drawingGroup()
+    }
+
+    /// Pose to pose: the frame to show and how far it is squashed (1 at the bottom of the dip, below 0 a
+    /// little stretched while it pops up). Each frame's last 30% is the move to the next one.
+    private var pose: (Int, CGFloat) {
+        let n = sheet.frames.count
+        guard n > 1 else { return (0, 0) }
+        let pos = min(max(step, 0), 1) * Double(n - 1)
+        let i = min(Int(pos), n - 2), u = pos - Double(i)
+        switch u {
+        case ..<0.7: return (i, 0)
+        case ..<0.85: return (i, CGFloat(sin((u - 0.7) / 0.15 * .pi / 2)))           // down
+        default:
+            let t = (u - 0.85) / 0.15                                                   // up, a bit past, settle
+            return (i + 1, CGFloat(t < 0.6 ? 1 - t / 0.6 * 1.3 : -0.3 * (1 - (t - 0.6) / 0.4)))
+        }
     }
 
     private var layers: [(Int, Double)] {
