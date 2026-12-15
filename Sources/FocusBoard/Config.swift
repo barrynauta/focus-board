@@ -99,6 +99,10 @@ struct AppConfig: Codable {
         /// The prompt. {task} is the task's full line, {board} the board title, {path} the board file and
         /// {line} the line number ("" for local tasks). Default: ClaudeConfig.defaultPrompt.
         var prompt: String? = nil
+        /// How Claude Code opens: "link" (default; Claude Code's claude-cli:// link, prompt filled in but not
+        /// sent, in the terminal of your last claude session) or "warp" (a Warp tab in cwd that starts claude
+        /// with the prompt, through a Warp tab config; claude reads the prompt straight away).
+        var terminal: String? = nil
 
         static let defaultPrompt = """
         A task from my to-do board "{board}" ({path}, line {line}):
