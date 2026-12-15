@@ -12,6 +12,10 @@ Each quadrant lists tasks in flight first, then by due date (the leading date su
 
 <img src="docs/matrix.png" width="736" alt="The matrix with the four classic quadrants and a few tasks in each">
 
+The matrix is also on the iPhone, as a Home Screen widget made with Claude's widgets: your boards by quadrant, with Done on each task and a picker for the board. See [iPhone widget](ios-widget/).
+
+<img src="ios-widget/docs/widget-large.png" width="342" alt="The large iPhone widget: quadrant tiles with counts, the board button and 3 urgent tasks with a Done button each">
+
 ### Today: your day on a timeline
 
 Today and the day plan are one tab (since 14 Dec 2026). On top, *To plan*: the Today tasks that have no time yet. Drag one onto the timeline, click + to put it at the next free half hour, or click the circle when it is done. Right-click one to plan a time, delay it or take it off Today. Below is the timeline (see [Day plan](#day-plan-give-your-tasks-a-time)). *Done (n)* in the bar lists what you ticked off today; pick one to undo it.
