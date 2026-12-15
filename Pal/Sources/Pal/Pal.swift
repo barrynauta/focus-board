@@ -3,23 +3,34 @@ import SwiftUI
 
 // MARK: - Animation state
 
+/// One visit of the Pal: steps in, does its moves, says its line in a bubble, leaves.
 @MainActor
-final class PalModel: ObservableObject {
-    @Published var visible = false
-    @Published var bow: Double = 0          // degrees of forward tilt
-    @Published var tall: CGFloat = 1        // vertical stretch when standing tall
-    @Published var bubble = false
-    let line: String
+public final class PalModel: ObservableObject {
+    @Published public var visible = false
+    @Published public var bow: Double = 0          // the bear: degrees of forward tilt
+    @Published public var tall: CGFloat = 1        // the bear: vertical stretch when standing tall
+    @Published public var step: Double = 0         // the panda: from the first drawing (0) to the last (1)
+    @Published public var bubble = false
+    public let line: String
+    public let character: PalCharacter
 
-    /// Said when a focus period starts.
-    nonisolated static let startLines = [
+    /// The posture nudges (Posture Pal, and Focus Board with "posture").
+    public nonisolated static let postureLines = [
+        "Sit tall",
+        "Shoulders back, chest open",
+        "Long neck, chin in",
+        "Feet flat, sit tall",
+        "Breathe in, grow tall",
+    ]
+    /// Said when a focus period starts (Focus Board).
+    public nonisolated static let startLines = [
         "Sit tall, let's go",
         "Feet flat, one task",
         "Long neck, focus",
         "Shoulders back, begin",
     ]
-    /// Said when a focus period ends: a posture reset.
-    nonisolated static let endLines = [
+    /// Said when a focus period ends: a posture reset (Focus Board).
+    public nonisolated static let endLines = [
         "Stand up and stretch",
         "Shoulders back, chest open",
         "Long neck, chin in",
@@ -27,31 +38,34 @@ final class PalModel: ObservableObject {
         "Look far away for a bit",
     ]
 
-    /// Said by the posture nudges between focus periods (the lines of Posture Pal).
-    nonisolated static let postureLines = [
-        "Sit tall",
-        "Shoulders back, chest open",
-        "Long neck, chin in",
-        "Feet flat, sit tall",
-        "Breathe in, grow tall",
-    ]
-
-    init(line: String) { self.line = line }
+    public init(line: String, character: PalCharacter = .bear) { self.line = line; self.character = character }
 
     /// The whole visit, about 9 seconds. Returns early when the task is cancelled.
-    func play() async {
+    public func play() async {
         withAnimation(.spring(response: 0.55, dampingFraction: 0.8)) { visible = true }
         guard await pause(0.8) else { return }
-        withAnimation(.easeInOut(duration: 1.0)) { bow = 32 }
-        guard await pause(1.6) else { return }
-        withAnimation(.easeInOut(duration: 0.9)) { bow = 0 }
-        guard await pause(0.9) else { return }
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.45)) { tall = 1.04; bubble = true }
-        guard await pause(4.4) else { return }
+        switch character {
+        case .bear:
+            withAnimation(.easeInOut(duration: 1.0)) { bow = 32 }
+            guard await pause(1.6) else { return }
+            withAnimation(.easeInOut(duration: 0.9)) { bow = 0 }
+            guard await pause(0.9) else { return }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.45)) { tall = 1.04; bubble = true }
+            guard await pause(4.4) else { return }
+        case .panda:
+            // eats, then puts the bamboo up and cheers (the middle drawings) while it talks, then eats again
+            withAnimation(.linear(duration: 2.2)) { step = 0.45 }
+            guard await pause(2.2) else { return }
+            withAnimation(.easeOut(duration: 0.3)) { bubble = true }
+            withAnimation(.linear(duration: 1.6)) { step = 0.6 }
+            guard await pause(2.6) else { return }
+            withAnimation(.linear(duration: 2.0)) { step = 1 }
+            guard await pause(2.2) else { return }
+        }
         await leave()
     }
 
-    func leave() async {
+    public func leave() async {
         withAnimation(.easeInOut(duration: 0.3)) { tall = 1; bubble = false }
         withAnimation(.easeIn(duration: 0.45)) { visible = false }
         _ = await pause(0.5)
@@ -69,20 +83,23 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// From Posture Pal (same author, MIT). Shows the Pal in a small transparent panel at the bottom right of the screen,
+/// Shows the Pal in a small transparent panel at the bottom right of the screen,
 /// above other windows, without taking focus from the app you are working in.
 @MainActor
-final class PalPresenter {
+public final class PalPresenter {
+    public static let shared = PalPresenter()
+    /// Who comes on the next visit. Each app sets it from its own setting.
+    public var character: PalCharacter = .bear
     private var panel: NSPanel?
     private var visit: Task<Void, Never>?
-    private(set) var isShowing = false
+    public private(set) var isShowing = false
 
-    static let shared = PalPresenter()
+    public init() {}
 
-    func show(line: String) {
+    public func show(line: String) {
         guard !isShowing else { return }
         isShowing = true
-        let model = PalModel(line: line)
+        let model = PalModel(line: line, character: character)
         let size = NSSize(width: 300, height: 280)
         let panel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
@@ -127,22 +144,27 @@ final class PalPresenter {
 
 // MARK: - Scene: the Pal plus the speech bubble
 
-struct PalScene: View {
+public struct PalScene: View {
     @ObservedObject var model: PalModel
-    var onTap: () -> Void = {}
+    var onTap: () -> Void
 
-    var body: some View {
+    public init(model: PalModel, onTap: @escaping () -> Void = {}) { self.model = model; self.onTap = onTap }
+
+    public var body: some View {
+        let panda = model.character == .panda
         ZStack(alignment: .bottomTrailing) {
             Color.clear
             SpeechBubble(text: model.line)
                 .opacity(model.bubble ? 1 : 0)
                 .scaleEffect(model.bubble ? 1 : 0.6, anchor: .trailing)
-                .padding(.trailing, 150)
-                .padding(.bottom, 200)
-            PalFigure(bow: model.bow, tall: model.tall)
-                .padding(.trailing, 4)
-                .offset(x: model.visible ? 0 : 200)
-                .opacity(model.visible ? 1 : 0)
+                .padding(.trailing, panda ? 168 : 150)
+                .padding(.bottom, panda ? 170 : 200)
+            Group {
+                if panda { PandaFigure(step: model.step) } else { PalFigure(bow: model.bow, tall: model.tall) }
+            }
+            .padding(.trailing, 4)
+            .offset(x: model.visible ? 0 : 230)
+            .opacity(model.visible ? 1 : 0)
         }
         .frame(width: 300, height: 280)
         .contentShape(Rectangle())
@@ -150,10 +172,12 @@ struct PalScene: View {
     }
 }
 
-struct SpeechBubble: View {
+public struct SpeechBubble: View {
     let text: String
 
-    var body: some View {
+    public init(text: String) { self.text = text }
+
+    public var body: some View {
         Text(text)
             .font(.system(size: 15, weight: .semibold, design: .rounded))
             .foregroundStyle(Color(white: 0.12))
@@ -182,4 +206,3 @@ private struct Triangle: Shape {
         }
     }
 }
-

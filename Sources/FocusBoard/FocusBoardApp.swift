@@ -1,4 +1,5 @@
 import AppKit
+import Pal
 import SwiftUI
 
 @main
@@ -106,6 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         MainActor.assumeIsolated {
             Store.shared.start()
+            PalPresenter.shared.character = PalCharacter(setting: Store.shared.config.character)
             BlockReminders.shared.start()
             Plugins.shared.start(Store.shared.config.plugins)
             if Store.shared.config.posture { Posture.shared.start() }

@@ -1,4 +1,5 @@
 import AppKit
+import Pal
 import CoreAudio
 import CoreGraphics
 import CoreMediaIO

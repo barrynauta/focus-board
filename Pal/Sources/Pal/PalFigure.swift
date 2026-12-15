@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The Pal: a grizzly in a white judo gi and black belt, drawn as a cut-out puppet from Resources/Bear
+/// The bear: a grizzly in a white judo gi and black belt, drawn as a cut-out puppet from shared/Pal/Resources/Bear
 /// (posture-pal/art has the original pictures and posture-pal/art/puppet the tools that make the frames). Facing left, 160 x 240
 /// points.
 ///
@@ -11,11 +11,13 @@ import SwiftUI
 /// Between two frames both are bent to the exact in-between head point and the next fades in over this one,
 /// so the motion is continuous. Standing tall is frame 0 bent back and up. Bending is a shear and stretch
 /// that keeps the knee line still. `bow` (degrees, 0...32) and `tall` (1...1.04) both animate.
-struct PalFigure: View, Animatable {
-    var bow: Double = 0
-    var tall: CGFloat = 1
+public struct PalFigure: View, Animatable {
+    public var bow: Double = 0
+    public var tall: CGFloat = 1
 
-    var animatableData: AnimatablePair<Double, CGFloat> {
+    public init(bow: Double = 0, tall: CGFloat = 1) { self.bow = bow; self.tall = tall }
+
+    public var animatableData: AnimatablePair<Double, CGFloat> {
         get { AnimatablePair(bow, tall) }
         set { bow = newValue.first; tall = newValue.second }
     }
@@ -42,7 +44,7 @@ struct PalFigure: View, Animatable {
     private static let scale = 240 / puppet.canvas[1]
     private static let size = CGSize(width: puppet.canvas[0] * scale, height: 240)
 
-    var body: some View {
+    public var body: some View {
         ZStack(alignment: .bottom) {
             ZStack {
                 Ellipse().fill(.black.opacity(0.2))
@@ -96,14 +98,8 @@ struct PalFigure: View, Animatable {
         Image(nsImage: img).resizable().interpolation(.high).frame(width: Self.size.width, height: Self.size.height)
     }
 
-    /// From the app bundle, or from Resources/Bear next to the sources when run from a build folder.
-    private static func file(_ name: String, _ ext: String) -> URL? {
-        if let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "Bear") { return url }
-        let dev = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../Resources/Bear/\(name).\(ext)").standardizedFileURL
-        return FileManager.default.fileExists(atPath: dev.path) ? dev : nil
-    }
-    private static func load(_ name: String) -> NSImage { file(name, "png").flatMap { NSImage(contentsOf: $0) } ?? NSImage() }
+    private static func file(_ name: String, _ ext: String) -> URL? { PalFiles.url("Bear", name, ext) }
+    private static func load(_ name: String) -> NSImage { PalFiles.image("Bear", name) }
     private static let legs = load("legs")
     private static let uppers: [NSImage] = heads.indices.map { load(String(format: "upper-%02d", $0)) }
 }

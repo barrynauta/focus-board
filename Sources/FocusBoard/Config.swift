@@ -67,6 +67,8 @@ struct AppConfig: Codable {
     /// Posture nudges, as in Posture Pal: after so many minutes of active time at the Mac the bear steps in,
     /// bows and reminds you to sit tall. Waits during calls; the interval and snooze are in the gear menu.
     var posture: Bool = false
+    /// Who steps in for "pal" and "posture": "bear" (default) or "panda".
+    var character: String = "bear"
     var markdown: MarkdownConfig? = nil
     /// Scripts in the plugins folder that show a card in the app (see Plugins.swift). Only listed ones run.
     var plugins: [PluginConfig] = []
@@ -126,6 +128,7 @@ struct AppConfig: Codable {
         pomodoro = try c.decodeIfPresent(Bool.self, forKey: .pomodoro) ?? true
         tomato = try c.decodeIfPresent(Bool.self, forKey: .tomato) ?? true
         posture = try c.decodeIfPresent(Bool.self, forKey: .posture) ?? false
+        character = try c.decodeIfPresent(String.self, forKey: .character) ?? "bear"
         plugins = (try? c.decodeIfPresent([PluginConfig].self, forKey: .plugins)) ?? []
     }
 
