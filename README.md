@@ -220,6 +220,10 @@ With an `image` the card is a picture with the title over it; without one it is 
 
 A plugin runs as you, with access to everything you have: only turn on plugins you have read or trust, and mind that a `url` pointing at someone else's repository runs whatever is there at the moment of the download.
 
+## iPhone widget
+
+The matrix also works as a Home Screen widget on the iPhone, made with Claude's widgets (beta): your boards by quadrant, Done on each task, a detail view and a board picker with "All". It reads your boards through a connector in Claude. Files and steps are in [ios-widget/](ios-widget/).
+
 ## Checks without the UI
 
     .build/release/FocusBoard --dump [--all]          # what the app reads, with the quadrant of each task

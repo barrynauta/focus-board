@@ -1,0 +1,40 @@
+{
+ "skill": "55f45c6a.89e84775",
+ "harness": "1.1",
+ "name": "Focus Matrix",
+ "prompt": "My todo boards as an Eisenhower matrix (urgent, important, follow-up, low) from my todo connector, with a board picker including All, a Done button on each task, and a detail view with the task's full text.",
+ "look": {
+  "level": 2,
+  "style": "Plain ledger",
+  "idea": "How many tasks wait in each quadrant",
+  "hero": "Quadrant counts, the chosen quadrant's tasks with Done",
+  "archetype": "tiles",
+  "palette": "white card, ink, red for urgent and late",
+  "type": "default, rows 13 over 13"
+ },
+ "hosts": [],
+ "location": false,
+ "settings": [],
+ "connector": {
+  "name": "Todo boards",
+  "tools": [
+   "todo_boards",
+   "complete_todo"
+  ],
+  "reads": [
+   "todo_boards"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  }
+ ]
+}
