@@ -1,0 +1,282 @@
+import AppKit
+import ImageIO
+import SwiftUI
+
+/// Characters from a sheet: one PNG with 4 x 4 drawings of the same figure on a white background, read in
+/// order (left to right, top to bottom) as one visit. Built in: Resources/Sheets. Your own: any PNG in
+/// ~/Library/Application Support/Pal/Characters, picked up while the app runs, no rebuild needed.
+///
+/// A sheet is cut once: the first visit cuts it (well under a second) and keeps the 16 frames in
+/// ~/Library/Caches/Pal, under the sheet's name and date. Later visits, also after a restart, read those.
+/// A changed sheet has a new date, so it is cut again.
+@MainActor
+public enum Sheets {
+    public static var userFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Pal/Characters", isDirectory: true)
+    }
+
+    /// Makes the folder for your own sheets and opens it in the Finder.
+    public static func openUserFolder() {
+        try? FileManager.default.createDirectory(at: userFolder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(userFolder)
+    }
+
+    /// The names of all sheets: built in first, then your own (a name of your own hides a built-in one).
+    public static func names() -> [String] {
+        let builtIn = pngs(in: PalFiles.folder("Sheets"))
+        let own = pngs(in: userFolder)
+        return builtIn.filter { !own.contains($0) } + own
+    }
+
+    /// A sheet's file: a path, or a name in your folder or the built-in one.
+    public static func url(_ name: String) -> URL? {
+        let fm = FileManager.default
+        if name.contains("/") {
+            let path = (name as NSString).expandingTildeInPath
+            return fm.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil
+        }
+        for folder in [userFolder, PalFiles.folder("Sheets")].compactMap({ $0 }) {
+            let url = folder.appendingPathComponent(name + ".png")
+            if fm.fileExists(atPath: url.path) { return url }
+        }
+        return nil
+    }
+
+    private static var loaded: [String: SheetFrames] = [:]
+
+    /// The 16 frames of a sheet: from memory, from the cache folder, or cut now.
+    public static func frames(_ name: String) -> SheetFrames? {
+        guard let url = url(name),
+              let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        else { return nil }
+        let key = url.path + "@" + String(Int(date.timeIntervalSince1970))
+        if let f = loaded[key] { return f }
+        let stamp = ((url.lastPathComponent as NSString).deletingPathExtension) + "-" + String(Int(date.timeIntervalSince1970))
+        let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Pal/\(stamp)", isDirectory: true)
+        let f = SheetFrames.read(cache) ?? SheetCutter.cut(url).map { $0.write(cache); return $0 }
+        if let f { loaded[key] = f }
+        return f
+    }
+
+    private static func pngs(in folder: URL?) -> [String] {
+        guard let folder, let items = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
+        return items.filter { $0.lowercased().hasSuffix(".png") }.map { ($0 as NSString).deletingPathExtension }.sorted()
+    }
+}
+
+/// The frames of one sheet, all on one canvas: the feet of each row on the same floor line (so a jump stays
+/// a jump), the body in the middle.
+public final class SheetFrames: @unchecked Sendable {
+    public let frames: [CGImage]
+    public var aspect: CGFloat { frames.first.map { CGFloat($0.width) / CGFloat($0.height) } ?? 1 }
+
+    init(_ frames: [CGImage]) { self.frames = frames }
+
+    static func read(_ folder: URL) -> SheetFrames? {
+        var out: [CGImage] = []
+        for i in 0..<64 {
+            let url = folder.appendingPathComponent(String(format: "frame-%02d.png", i))
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { break }
+            out.append(img)
+        }
+        return out.isEmpty ? nil : SheetFrames(out)
+    }
+
+    func write(_ folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (i, img) in frames.enumerated() {
+            let rep = NSBitmapImageRep(cgImage: img)
+            try? rep.representation(using: .png, properties: [:])?
+                .write(to: folder.appendingPathComponent(String(format: "frame-%02d.png", i)))
+        }
+    }
+}
+
+/// Cuts a sheet into frames: the white around each drawing becomes see-through (filled in from the edges of
+/// its cell, so the white of a face or a gi inside the outline stays), then the frames are lined up.
+enum SheetCutter {
+    static let grid = 4
+
+    static func cut(_ url: URL) -> SheetFrames? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        let W = image.width, H = image.height
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        var sheet = [UInt8](repeating: 0, count: W * H * 4)
+        sheet.withUnsafeMutableBytes { buf in
+            let ctx = CGContext(data: buf.baseAddress, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4,
+                                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: W, height: H))
+        }
+        let cw = W / grid, ch = H / grid
+        let seal = max(2, Int((6 * Double(cw) / 512).rounded()))   // gaps in a sketchy outline up to 2 x this
+        struct Cell { var px: [UInt8]; var x0 = 0, y0 = 0, x1 = 0, y1 = 0; var mid = 0.0 }
+        var cells: [Cell] = []
+        for r in 0..<grid {
+            for c in 0..<grid {
+                var px = [UInt8](repeating: 0, count: cw * ch * 4)
+                for y in 0..<ch {
+                    let from = ((r * ch + y) * W + c * cw) * 4
+                    px.replaceSubrange(y * cw * 4 ..< (y + 1) * cw * 4, with: sheet[from ..< from + cw * 4])
+                }
+                clear(&px, cw, ch, seal)
+                var cell = Cell(px: px)
+                var xs0 = cw, ys0 = ch, xs1 = -1, ys1 = -1
+                for y in 0..<ch { for x in 0..<cw where px[(y * cw + x) * 4 + 3] > 40 {
+                    xs0 = min(xs0, x); xs1 = max(xs1, x); ys0 = min(ys0, y); ys1 = max(ys1, y)
+                } }
+                guard xs1 >= 0 else { continue }   // an empty cell
+                // the middle of the body: the lowest third (body and feet), not the arms
+                let low = ys0 + (ys1 - ys0) * 2 / 3
+                var lx0 = cw, lx1 = 0
+                for y in low...ys1 { for x in 0..<cw where px[(y * cw + x) * 4 + 3] > 40 { lx0 = min(lx0, x); lx1 = max(lx1, x) } }
+                cell.x0 = xs0; cell.y0 = ys0; cell.x1 = xs1; cell.y1 = ys1; cell.mid = Double(lx0 + lx1) / 2
+                cells.append(cell)
+            }
+        }
+        guard !cells.isEmpty else { return nil }
+        // each row stands on its lowest feet; frames higher up in their row (a jump) stay higher
+        let perRow = max(1, (cells.count + grid - 1) / grid)
+        var floor = [Int](repeating: 0, count: cells.count)
+        for i in cells.indices {
+            let row = i / perRow
+            floor[i] = cells.indices.filter { $0 / perRow == row }.map { cells[$0].y1 }.max()!
+        }
+        let left = Int(cells.map { $0.mid - Double($0.x0) }.max()!) + 6
+        let right = Int(cells.map { Double($0.x1) - $0.mid }.max()!) + 6
+        let up = cells.indices.map { floor[$0] - cells[$0].y0 }.max()! + 6
+        let CW = left + right, CH = up + 4
+        var out: [CGImage] = []
+        for (i, cell) in cells.enumerated() {
+            var canvas = [UInt8](repeating: 0, count: CW * CH * 4)
+            let dx = left - Int(cell.mid.rounded()), dy = (CH - 2) - floor[i]
+            for y in cell.y0...cell.y1 {
+                let ty = y + dy
+                guard ty >= 0, ty < CH else { continue }
+                for x in cell.x0...cell.x1 {
+                    let tx = x + dx, s = (y * cw + x) * 4
+                    guard tx >= 0, tx < CW, cell.px[s + 3] > 0 else { continue }
+                    let t = (ty * CW + tx) * 4
+                    canvas[t] = cell.px[s]; canvas[t + 1] = cell.px[s + 1]; canvas[t + 2] = cell.px[s + 2]; canvas[t + 3] = cell.px[s + 3]
+                }
+            }
+            guard let provider = CGDataProvider(data: Data(canvas) as CFData),
+                  let img = CGImage(width: CW, height: CH, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: CW * 4,
+                                    space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                                    provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+            else { continue }
+            out.append(img)
+        }
+        return out.isEmpty ? nil : SheetFrames(out)
+    }
+
+    /// Clears the background of one cell (RGBA, premultiplied) in place.
+    private static func clear(_ px: inout [UInt8], _ w: Int, _ h: Int, _ seal: Int) {
+        let n = w * h
+        var light = [Bool](repeating: false, count: n)
+        for i in 0..<n {
+            let p = i * 4
+            light[i] = px[p + 3] < 20 || (px[p] > 228 && px[p + 1] > 228 && px[p + 2] > 228)
+        }
+        // thicken the drawing first so the fill cannot slip through gaps in the outline, then let the
+        // background grow back over the light pixels it lost along the outline
+        let sealed = grow(light.map { !$0 }, w, h, seal)
+        let reach = flood(sealed.map { !$0 }, w, h)
+        var outside = grow(reach, w, h, seal + 1)
+        for i in 0..<n { outside[i] = outside[i] && light[i] }
+        let near = grow(outside, w, h, 1)
+        for i in 0..<n {
+            let p = i * 4
+            if outside[i] { px[p] = 0; px[p + 1] = 0; px[p + 2] = 0; px[p + 3] = 0; continue }
+            guard near[i] else { continue }
+            // a light pixel on the rim gets partly see-through, so the edge is soft
+            let bright = Int(min(px[p], px[p + 1], px[p + 2]))
+            guard bright > 170 else { continue }
+            let a = max(0, min(255, (255 - bright) * 255 / 85))
+            px[p] = UInt8(Int(px[p]) * a / 255); px[p + 1] = UInt8(Int(px[p + 1]) * a / 255)
+            px[p + 2] = UInt8(Int(px[p + 2]) * a / 255); px[p + 3] = UInt8(a)
+        }
+    }
+
+    /// The free pixels that the edges of the cell reach.
+    private static func flood(_ free: [Bool], _ w: Int, _ h: Int) -> [Bool] {
+        var seen = [Bool](repeating: false, count: w * h)
+        var stack: [Int] = []
+        func push(_ i: Int) { if free[i] && !seen[i] { seen[i] = true; stack.append(i) } }
+        for x in 0..<w { push(x); push((h - 1) * w + x) }
+        for y in 0..<h { push(y * w); push(y * w + w - 1) }
+        while let i = stack.popLast() {
+            let x = i % w, y = i / w
+            if x > 0 { push(i - 1) }
+            if x < w - 1 { push(i + 1) }
+            if y > 0 { push(i - w) }
+            if y < h - 1 { push(i + w) }
+        }
+        return seen
+    }
+
+    /// Every pixel within r (a square) of a true pixel becomes true: rows, then columns.
+    private static func grow(_ m: [Bool], _ w: Int, _ h: Int, _ r: Int) -> [Bool] {
+        func line(_ get: (Int) -> Bool, _ n: Int, _ set: (Int) -> Void) {
+            var last = -1_000_000
+            var mark = [Bool](repeating: false, count: n)
+            for i in 0..<n { if get(i) { last = i }; if i - last <= r { mark[i] = true } }
+            last = 1_000_000
+            for i in stride(from: n - 1, through: 0, by: -1) { if get(i) { last = i }; if mark[i] || last - i <= r { set(i) } }
+        }
+        var rows = [Bool](repeating: false, count: w * h)
+        for y in 0..<h { line({ m[y * w + $0] }, w) { rows[y * w + $0] = true } }
+        var out = [Bool](repeating: false, count: w * h)
+        for x in 0..<w { line({ rows[$0 * w + x] }, h) { out[$0 * w + x] = true } }
+        return out
+    }
+}
+
+/// A sheet character on screen. `step` runs from 0 (the first frame) to 1 (the last); each frame holds for
+/// a moment, then the next one fades in quickly over it.
+public struct SheetFigure: View, Animatable {
+    public var step: Double
+    let sheet: SheetFrames
+
+    public init(sheet: SheetFrames, step: Double = 0) { self.sheet = sheet; self.step = step }
+
+    public var animatableData: Double {
+        get { step }
+        set { step = newValue }
+    }
+
+    /// 200 points high, less for a wide figure, so it fits the panel.
+    public static func size(_ sheet: SheetFrames) -> CGSize {
+        let h = min(200, 250 / sheet.aspect)
+        return CGSize(width: h * sheet.aspect, height: h)
+    }
+
+    public var body: some View {
+        let size = Self.size(sheet)
+        ZStack {
+            Ellipse().fill(.black.opacity(0.18))
+                .frame(width: size.width * 0.5, height: 10)
+                .blur(radius: 1.2)
+                .offset(y: size.height / 2 - 6)
+            ForEach(layers, id: \.0) { (i, opacity) in
+                Image(decorative: sheet.frames[i], scale: 1).resizable().interpolation(.high)
+                    .frame(width: size.width, height: size.height)
+                    .opacity(opacity)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .drawingGroup()
+    }
+
+    private var layers: [(Int, Double)] {
+        let n = sheet.frames.count
+        guard n > 1 else { return [(0, 1)] }
+        let pos = min(max(step, 0), 1) * Double(n - 1)
+        let i = min(Int(pos), n - 2)
+        let fade = min(max((pos - Double(i) - 0.8) / 0.2, 0), 1)   // hold 80%, then a short fade: poses differ a lot
+        return fade < 0.001 ? [(i, 1)] : fade > 0.999 ? [(i + 1, 1)] : [(i, 1), (i + 1, fade)]
+    }
+}
