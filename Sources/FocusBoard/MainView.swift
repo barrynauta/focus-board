@@ -97,7 +97,7 @@ struct MainView: View {
                                                                              set: { store.setFocusDND($0) }))
                     } else {
                         Button("Do Not Disturb while focusing: make the two shortcuts...") {
-                            NSWorkspace.shared.open(URL(string: "https://github.com/barrynauta/mac-apps/tree/main/focus-board#do-not-disturb-while-focusing")!)
+                            NSWorkspace.shared.open(URL(string: "https://github.com/barrynauta/focus-board#do-not-disturb-while-focusing")!)
                             _ = DoNotDisturb.available(refresh: true)
                         }
                     }

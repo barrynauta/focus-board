@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The bear: a grizzly in a white judo gi and black belt, drawn as a cut-out puppet from shared/Pal/Resources/Bear
+/// The bear: a grizzly in a white judo gi and black belt, drawn as a cut-out puppet from Pal/Resources/Bear
 /// (posture-pal/art has the original pictures and posture-pal/art/puppet the tools that make the frames). Facing left, 160 x 240
 /// points.
 ///

@@ -96,10 +96,11 @@ No account, no telemetry, and no network unless you turn on a plugin that uses i
 
 Needs macOS 14 and the Swift toolchain (Xcode or the command line tools).
 
-    ./make_app.sh
+    git clone https://github.com/barrynauta/focus-board.git
+    cd focus-board && ./make_app.sh
     open ~/Applications/FocusBoard.app
 
-`make_app.sh` builds a release binary, wraps it in an app bundle, signs it and installs it in `~/Applications`. It builds with `../shared/Pal` (the bear and the character sheets, shared with Posture Pal), so keep the folders side by side as in this repository.
+`make_app.sh` builds a release binary, wraps it in an app bundle, signs it and installs it in `~/Applications`. It builds with `Pal` (the bear and the character sheets, also used by Posture Pal), which is in the `Pal` folder of this repository.
 
 **Signing.** macOS ties privacy permissions, such as calendar access, to the app's signature. An ad hoc signature changes with every build, so macOS would ask again after each rebuild. The script therefore signs with a local code-signing certificate when the login keychain has one (name in `SIGN_IDENTITY`, default `Barry Local Code Signing`), and falls back to ad hoc otherwise. To make your own, once:
 
@@ -167,7 +168,7 @@ Focus Board is a todo matrix with a Today list at heart; the rest is optional, i
 |---|---|---|
 | `pomodoro` | `true` | the Pomodoro timer: *Start focus*, the focus panel, focus time per task, the minutes in the gear menu. `false` leaves the matrix, Today, the calendar and the Day plan; blocks then get the bell, not the timer |
 | `tomato` | `true` | the tomato in the focus panel |
-| `posture` | `false` | posture nudges, as in [Posture Pal](../posture-pal/): after 20 minutes of active time at the Mac (locked screen, sleep or two minutes away start the count again) the Pal (the bear, or the character you chose) steps in at the bottom right and reminds you to sit tall. During a call (camera or microphone in use) it waits. The gear menu shows when the next one comes, and has *Show the Pal now*, snooze and the interval |
+| `posture` | `false` | posture nudges, as in [Posture Pal](https://github.com/barrynauta/mac-apps/tree/main/posture-pal): after 20 minutes of active time at the Mac (locked screen, sleep or two minutes away start the count again) the Pal (the bear, or the character you chose) steps in at the bottom right and reminds you to sit tall. During a call (camera or microphone in use) it waits. The gear menu shows when the next one comes, and has *Show the Pal now*, snooze and the interval |
 | `pal` | `false` | the same Pal visits at the start and end of each focus period |
 | `character` | `"bear"` | who comes for `posture` and `pal`: `"bear"`, `"panda-bamboo"`, `"panda-martial-arts"`, `"random"` (another one each visit), the name of your own sheet in `~/Library/Application Support/Pal/Characters`, or a path to a sheet. Also in the gear menu under *Character*, with *Add your own character...*. Read at each visit, so a change counts without a restart. See [Posture Pal](../posture-pal/#characters) for making your own |
 
@@ -244,3 +245,7 @@ The matrix also works as a Home Screen widget on the iPhone, made with Claude's 
 ## Licence
 
 MIT, see [LICENSE](LICENSE).
+
+## License
+
+MIT, see [LICENSE](LICENSE). Focus Board started in [mac-apps](https://github.com/barrynauta/mac-apps) and moved here with its history on 17 Dec 2026.
