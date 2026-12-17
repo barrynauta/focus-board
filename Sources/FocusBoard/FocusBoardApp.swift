@@ -121,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         MainActor.assumeIsolated {
             Store.shared.start()
+            // Screen recordings: made-up events instead of your calendars. Only with a separate data folder.
+            let env = ProcessInfo.processInfo.environment
+            if env["FOCUSBOARD_DEMO_CALENDAR"] != nil, env["FOCUSBOARD_HOME"] != nil { Screenshots.seedCalendar() }
             // read config.json at each visit: a new "character" counts from the next visit, no restart
             PalPresenter.shared.choose = { PalCharacter(setting: AppConfig.load().character) }
             Sheets.prepare()   // cut new sheets now and make their in-betweens in the background
