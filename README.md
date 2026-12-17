@@ -244,8 +244,4 @@ The matrix also works as a Home Screen widget on the iPhone, made with Claude's 
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
-
-## License
-
 MIT, see [LICENSE](LICENSE). Focus Board started in [mac-apps](https://github.com/barrynauta/mac-apps) and moved here with its history on 17 Dec 2026.
