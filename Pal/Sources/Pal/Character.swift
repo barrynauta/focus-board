@@ -59,7 +59,7 @@ public enum PalCharacter: Hashable, Identifiable, Sendable {
     }
 }
 
-/// The pictures of the Pal: from the app bundle, or from shared/Pal/Resources next to these sources when an
+/// The pictures of the Pal: from the app bundle, or from Pal/Resources next to these sources when an
 /// app runs from a build folder.
 enum PalFiles {
     static func url(_ folder: String, _ name: String, _ ext: String) -> URL? {

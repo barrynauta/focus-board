@@ -114,7 +114,8 @@ enum Screenshots {
         store.data.pomodoros = [at(9.6), at(10.5), at(11.3)]
     }
 
-    private static func seedCalendar() {
+    /// Also used live with FOCUSBOARD_DEMO_CALENDAR=1, for screen recordings without your real events.
+    static func seedCalendar() {
         let day = Calendar.current.startOfDay(for: Date())
         func at(_ d: Int, _ h: Double) -> Date { day.addingTimeInterval(Double(d) * 86400 + h * 3600) }
         let work = NSColor.systemBlue, home = NSColor.systemGreen, family = NSColor.systemOrange
