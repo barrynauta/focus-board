@@ -1,5 +1,4 @@
 import AppKit
-import Pal
 import SwiftUI
 
 /// `FOCUSBOARD_HOME=<empty folder> FocusBoard --screenshots <out folder>`: fills the empty data folder
@@ -38,31 +37,7 @@ enum Screenshots {
         if let it = store.todayItems.first {
             await shoot(windowed(TaskDetail(item: it)), "detail", to: out)
         }
-        store.startFocus()
-        FocusPanel.shared.hide()
-        try? await Task.sleep(for: .seconds(3))
-        await shoot(FocusView().padding(28).shadow(color: .black.opacity(0.25), radius: 12, y: 6), "focus", to: out)
-        store.stopFocus()
-        // the tomato's five moods, for the README
-        await shoot(HStack(spacing: 18) {
-            ForEach(Tomato.Mood.allCases, id: \.self) { m in
-                VStack(spacing: 4) {
-                    Tomato(mood: m, animated: false).frame(width: 110, height: 110)
-                    Text(m.help).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }.padding(20).background(Color(white: 0.97)), "tomato", to: out)
-        // the repository's social preview (GitHub: 1280 x 640): the bear and the tomato, nothing else
-        await shoot(ZStack(alignment: .bottom) {
-            LinearGradient(colors: [Color(red: 0.98, green: 0.96, blue: 0.92), Color(red: 0.92, green: 0.89, blue: 0.84)],
-                           startPoint: .top, endPoint: .bottom)
-            HStack(alignment: .bottom, spacing: -18) {
-                // the bear faces left: the tomato on the left, so he looks at it
-                Tomato(mood: .focus, animated: false).frame(width: 136, height: 136).offset(y: -3)
-                PalFigure(bow: 0, tall: 1).scaleEffect(1.12, anchor: .bottom)
-            }
-            .padding(.bottom, 26)
-        }.frame(width: 640, height: 320), "social", to: out)
+        // the focus timer, the tomato and the social preview picture are Stint's now (21 Dec 2026)
     }
 
     /// A few blocks on the Day tab: two Today tasks and lunch, around the made-up events.

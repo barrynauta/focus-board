@@ -1,10 +1,8 @@
-import Pal
 import ServiceManagement
 import SwiftUI
 
 struct MainView: View {
     @EnvironmentObject var store: Store
-    @ObservedObject private var posture = Posture.shared
     @State private var tab = 0
     @State private var boardID = BoardsView.all
     @State private var showQuadrants = false
@@ -63,10 +61,15 @@ struct MainView: View {
             Spacer()
             if !store.config.pomodoro {
                 EmptyView()
+            } else if !StintLink.installed {
+                Text("Install Stint for the focus timer").font(.caption).foregroundStyle(.secondary)
+                    .help("The focus timer is the separate Stint app; build and install it with its make_app.sh")
             } else if store.focusing {
-                Button { FocusPanel.shared.show() } label: {
-                    Label(clock(store.remaining), systemImage: "timer")
-                }
+                timerControls
+            } else if let s = store.stint, s.isActive {
+                Label("\(s.task ?? "Stint") \(clock(store.remaining))", systemImage: "timer")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .help("A Stint timer started by another app")
             } else {
                 Button { store.startFocus() } label: { Label("Start focus", systemImage: "play.fill") }
                     .keyboardShortcut(.return)
@@ -74,6 +77,40 @@ struct MainView: View {
             }
         }
         .padding(12)
+    }
+
+    /// The running timer (Stint's, started here): phase, time left, and the buttons of the old focus panel.
+    private var timerControls: some View {
+        let tint: Color = store.onFocusPhase ? .red : .green
+        let s = store.stint
+        return HStack(spacing: 6) {
+            Circle().fill(tint).frame(width: 8, height: 8)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(store.waitingForNext ? (store.onFocusPhase ? "Focus done, take a break" : "Break over")
+                     : (store.blockFocus != nil ? "Planned block" : s?.phaseLabel ?? "Focus"))
+                    .font(.caption2).foregroundStyle(.secondary)
+                Text(clock(store.remaining)).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
+                    .foregroundStyle(store.running ? .primary : .secondary)
+            }
+            timerButton(store.running ? "pause.fill" : "play.fill",
+                        store.waitingForNext ? (store.onFocusPhase ? "Start the break" : "Start focusing") : (store.running ? "Pause" : "Resume")) {
+                store.togglePause()
+            }
+            timerButton("checkmark", store.blockFocus != nil ? "Done: end this block" : "Done: tick it off on the board") { store.doneCurrent() }
+                .disabled(store.current == nil && store.blockFocus == nil)
+            timerButton("forward.fill", "Later: move to the end of Today") { store.skipCurrent() }
+                .disabled(store.todayItems.count < 2 || store.blockFocus != nil)
+            timerButton("xmark", "Stop the timer") { store.stopFocus() }
+        }
+    }
+
+    private func timerButton(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
+        }
+        .buttonStyle(.plain)
+        .background(.quaternary, in: Circle())
+        .help(help)
     }
 
     private var summary: String {
@@ -86,9 +123,6 @@ struct MainView: View {
     private var footer: some View {
         HStack {
             Menu {
-                if store.config.pomodoro { pomodoroItems; Divider() }
-                if store.config.posture { postureItems; Divider() }
-                if store.config.pal || store.config.posture { characterItems; Divider() }
                 Toggle("Remind me of planned blocks", isOn: Binding(get: { store.data.settings.blockReminders },
                                                                     set: { store.setBlockReminders($0) }))
                 if store.config.pomodoro {
@@ -113,11 +147,7 @@ struct MainView: View {
                         store.objectWillChange.send()
                     }))
             } label: {
-                if store.config.pomodoro {
-                    Label("\(store.data.settings.workMinutes)/\(store.data.settings.shortBreakMinutes) min", systemImage: "gearshape")
-                } else {
-                    Label("Settings", systemImage: "gearshape")
-                }
+                Label("Settings", systemImage: "gearshape")
             }
             .menuStyle(.borderlessButton).fixedSize()
             Spacer()
@@ -126,45 +156,6 @@ struct MainView: View {
         }
         .buttonStyle(.borderless)
         .padding(10)
-    }
-
-    @ViewBuilder private var pomodoroItems: some View {
-                Picker("Focus", selection: Binding(get: { store.data.settings.workMinutes }, set: { store.setWorkMinutes($0) })) {
-                    ForEach([15, 20, 25, 30, 45, 50, 60], id: \.self) { Text("\($0) minutes").tag($0) }
-                }
-                Picker("Short break", selection: Binding(get: { store.data.settings.shortBreakMinutes }, set: { store.setShortBreak($0) })) {
-                    ForEach([3, 5, 10], id: \.self) { Text("\($0) minutes").tag($0) }
-                }
-                Picker("Long break", selection: Binding(get: { store.data.settings.longBreakMinutes }, set: { store.setLongBreak($0) })) {
-                    ForEach([10, 15, 20, 30], id: \.self) { Text("\($0) minutes").tag($0) }
-                }
-                if store.config.pal {
-                    Toggle("Pal visits at start and end of a focus period", isOn: Binding(get: { store.data.settings.palBows }, set: { store.setPalBows($0) }))
-                }
-    }
-
-    /// Who comes for the bows and the posture nudges: the bear, a sheet, your own, or Random (config "character").
-    @ViewBuilder private var characterItems: some View {
-        Picker("Character", selection: Binding(get: { PalCharacter(setting: AppConfig.load().character) },
-                                               set: { store.setCharacter($0) })) {
-            ForEach(PalCharacter.all) { Text($0.name).tag($0) }
-        }
-        Button("Add your own character...") { Sheets.openUserFolder() }
-    }
-
-    /// Posture nudges (config "posture": true): what is next, the bear now, snooze, interval.
-    @ViewBuilder private var postureItems: some View {
-        Text(posture.statusLine)
-        Button("Show the Pal now") { posture.showNow() }
-        if posture.isSnoozed {
-            Button("Resume posture nudges") { posture.resume() }
-        } else {
-            Button("Snooze posture nudges 1 hour") { posture.snooze(hours: 1) }
-            Button("Snooze posture nudges until tomorrow") { posture.snoozeUntilTomorrow() }
-        }
-        Picker("Posture nudge every", selection: $posture.intervalMinutes) {
-            ForEach([10, 15, 20, 30, 45, 60], id: \.self) { Text("\($0) minutes").tag($0) }
-        }
     }
 }
 

@@ -1,5 +1,4 @@
 import AppKit
-import Pal
 import Foundation
 
 /// The app's own data: Today, focus time, ticked tasks for undo, settings. In data.json in the app
@@ -16,11 +15,7 @@ struct Sidecar: Codable {
         var doneRaw: String? = nil   // the line as written when ticking
     }
     struct Settings: Codable {
-        var workMinutes = 25
-        var shortBreakMinutes = 5
-        var longBreakMinutes = 15
-        var longBreakEvery = 4
-        var palBows = true
+        // the focus and break lengths moved to Stint with the timer (21 Dec 2026); old keys are ignored
         var blockReminders = true
         var blockAutoFocus = true
         var focusDND = false
@@ -29,11 +24,6 @@ struct Sidecar: Codable {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let d = Settings()
-            workMinutes = try c.decodeIfPresent(Int.self, forKey: .workMinutes) ?? d.workMinutes
-            shortBreakMinutes = try c.decodeIfPresent(Int.self, forKey: .shortBreakMinutes) ?? d.shortBreakMinutes
-            longBreakMinutes = try c.decodeIfPresent(Int.self, forKey: .longBreakMinutes) ?? d.longBreakMinutes
-            longBreakEvery = try c.decodeIfPresent(Int.self, forKey: .longBreakEvery) ?? d.longBreakEvery
-            palBows = try c.decodeIfPresent(Bool.self, forKey: .palBows) ?? d.palBows
             blockReminders = try c.decodeIfPresent(Bool.self, forKey: .blockReminders) ?? d.blockReminders
             blockAutoFocus = try c.decodeIfPresent(Bool.self, forKey: .blockAutoFocus) ?? d.blockAutoFocus
             focusDND = try c.decodeIfPresent(Bool.self, forKey: .focusDND) ?? d.focusDND
@@ -59,11 +49,6 @@ struct Sidecar: Codable {
     }
 }
 
-enum Phase: Equatable {
-    case work, shortBreak, longBreak
-    var label: String { self == .work ? "Focus" : self == .shortBreak ? "Short break" : "Long break" }
-}
-
 @MainActor
 final class Store: ObservableObject {
     static let shared = Store()
@@ -79,20 +64,25 @@ final class Store: ObservableObject {
     @Published var data = Sidecar()
     @Published var error: String?
 
-    // focus session
-    @Published private(set) var focusing = false
-    @Published private(set) var running = false
-    @Published private(set) var phase: Phase = .work
+    // focus session: the timer is the Stint app (21 Dec 2026), read from its status file every second
+    /// The Stint timer as its status file says, whoever started it; nil without a status file.
+    @Published private(set) var stint: StintStatus?
+    /// Seconds left in the current phase of the Stint timer.
     @Published private(set) var remaining = 0
     @Published private(set) var pomodorosToday = 0
-    @Published private(set) var waitingForNext = false   // a phase ended; user starts the next one
-    /// Set while focusing on a planned block: the timer runs for the block's own length, then stops.
+    /// Set while focusing on a planned block: the timer runs until the block's end, then stops.
     @Published private(set) var blockFocus: PlanBlock?
 
-    private var ticker: Timer?
+    /// A Stint timer that Focus Board started is active.
+    var focusing: Bool { stint.map { $0.isActive && $0.isOurs } ?? false }
+    var running: Bool { stint?.state == .running }
+    /// A phase ended; the user starts the next one.
+    var waitingForNext: Bool { stint?.state == .waiting }
+    var onFocusPhase: Bool { stint?.isFocus ?? true }
+
+    private var poller: Timer?
     private var refresher: Timer?
     private var workStartedAt: Date?
-    private var pomodorosInCycle = 0
 
     // MARK: lifecycle
 
@@ -103,6 +93,11 @@ final class Store: ObservableObject {
         reload()
         refresher = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             MainActor.assumeIsolated { Store.shared.reload() }
+        }
+        guard config.pomodoro else { return }
+        pollStint()
+        poller = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated { Store.shared.pollStint() }
         }
     }
 
@@ -172,7 +167,7 @@ final class Store: ObservableObject {
     func secondsToday(_ key: String) -> Int {
         let cal = Calendar.current
         return data.log.filter { $0.key == key && cal.isDateInToday($0.start) }.reduce(0) { $0 + $1.seconds }
-            + (focusing && phase == .work && current?.id == key ? liveWorkSeconds : 0)
+            + (focusing && onFocusPhase && current?.id == key ? liveWorkSeconds : 0)
     }
 
     var completedToday: [Sidecar.Entry] { data.completed.filter { Calendar.current.isDateInToday($0.start) } }
@@ -255,8 +250,16 @@ final class Store: ObservableObject {
     }
 
     // MARK: focus mode
+    // The timer is the Stint app (21 Dec 2026): Focus Board says which task and starts or stops it; Stint runs
+    // the clock, shows its panel and plays the sounds. Focus Board reads Stint's status file every second to
+    // show the timer, log focus time per task and count focus periods.
 
     var current: TodoItem? { todayItems.first }
+
+    /// While we wait for Stint to pick up a start, an idle status is not the end of our timer.
+    private var expectingStartUntil = Date.distantPast
+    /// The task name last sent to Stint, so it is sent once.
+    private var sentTitle: String?
 
     func startFocus() {
         // the task of the block running now goes first (14 Dec 2026: Today and the Day plan are one view)
@@ -267,36 +270,33 @@ final class Store: ObservableObject {
             data.today.insert(key, at: 0)
             save()
         }
-        guard config.pomodoro, current != nil else { return }
+        guard config.pomodoro, let it = current, StintLink.installed else { return }
+        if let s = stint, s.isActive {
+            if !s.isOurs { error = "Stint is already timing \(s.task.map { "\"\($0)\"" } ?? "something") for another app. Stop it in Stint first." }
+            return
+        }
         blockFocus = nil
-        focusing = true
         if data.settings.focusDND { DoNotDisturb.turnOn() }
-        beginPhase(.work)
-        FocusPanel.shared.show()
+        expectingStartUntil = Date().addingTimeInterval(3)
+        sentTitle = nil
+        StintLink.start(task: it.title)
+        pollSoon()
     }
 
     func stopFocus() {
         logWork()
-        ticker?.invalidate(); ticker = nil
-        focusing = false; running = false; waitingForNext = false
+        if focusing { StintLink.stop() }
         blockFocus = nil
         DoNotDisturb.turnOff()
-        FocusPanel.shared.hide()
         save()
+        pollSoon()
     }
 
+    /// Pause, resume, or start the next phase when one is waiting.
     func togglePause() {
-        if waitingForNext { nextPhase(); return }
-        if running {
-            logWork()
-            running = false
-            ticker?.invalidate(); ticker = nil
-        } else {
-            running = true
-            if phase == .work { workStartedAt = Date() }
-            startTicker()
-        }
-        save()
+        guard focusing else { return }
+        if running { StintLink.pause() } else { StintLink.resume() }
+        pollSoon()
     }
 
     /// Done with the current task: tick it off, the timer keeps going on the next one.
@@ -311,8 +311,8 @@ final class Store: ObservableObject {
         guard let it = current else { return }
         logWork()
         complete(it)
-        if running && phase == .work { workStartedAt = Date() }
-        if current == nil { stopFocus() }
+        if running && onFocusPhase { workStartedAt = Date() }
+        if current == nil { stopFocus() } else { syncTitle() }
     }
 
     /// Put the current task at the end of Today and go on with the next.
@@ -321,98 +321,110 @@ final class Store: ObservableObject {
         logWork()
         data.today.removeAll { $0 == it.id }
         data.today.append(it.id)
-        if running && phase == .work { workStartedAt = Date() }
+        if running && onFocusPhase { workStartedAt = Date() }
         save()
-    }
-
-    private func beginPhase(_ p: Phase) {
-        phase = p
-        let s = data.settings
-        remaining = 60 * (p == .work ? s.workMinutes : p == .shortBreak ? s.shortBreakMinutes : s.longBreakMinutes)
-        waitingForNext = false
-        running = true
-        workStartedAt = p == .work ? Date() : nil
-        startTicker()
-        if p == .work && palOn {
-            PalPresenter.shared.show(line: PalModel.startLines.randomElement()!)
-        }
-    }
-
-    private func nextPhase() {
-        if phase == .work {
-            pomodorosInCycle += 1
-            beginPhase(pomodorosInCycle % max(1, data.settings.longBreakEvery) == 0 ? .longBreak : .shortBreak)
-        } else {
-            beginPhase(.work)
-        }
-    }
-
-    private func startTicker() {
-        ticker?.invalidate()
-        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-            MainActor.assumeIsolated { Store.shared.tick() }
-        }
-    }
-
-    private func tick() {
-        guard running else { return }
-        remaining -= 1
-        if remaining <= 0, let b = blockFocus {
-            // the planned block is over: stop, and the bell says so
-            remaining = 0
-            stopFocus()
-            NSSound(named: "Hero")?.play()
-            BellPresenter.shared.show(text: "Time's up: \(b.title)")
-            return
-        }
-        if remaining <= 0 {
-            remaining = 0
-            ticker?.invalidate(); ticker = nil
-            running = false
-            if phase == .work {
-                logWork(); data.pomodoros.append(Date())
-                if palOn { PalPresenter.shared.show(line: PalModel.endLines.randomElement()!) }
-            }
-            waitingForNext = true
-            NSSound(named: phase == .work ? "Hero" : "Glass")?.play()
-            FocusPanel.shared.show()
-            save()
-            pomodorosToday = countPomodorosToday()
-        }
+        syncTitle()
     }
 
     private func logWork() {
-        guard phase == .work, let start = workStartedAt else { workStartedAt = nil; return }
+        guard let start = workStartedAt else { return }
         // an own block (no task) logs under its own key, never against the first Today task
         let entry: (String, String)?
         if let b = blockFocus, b.key == nil { entry = ("block|\(b.id.uuidString)", b.title) }
         else { entry = current.map { ($0.id, $0.title) } }
-        guard let (key, title) = entry else { workStartedAt = nil; return }
-        let secs = Int(Date().timeIntervalSince(start))
         workStartedAt = nil
+        guard let (key, title) = entry else { return }
+        let secs = Int(Date().timeIntervalSince(start))
         guard secs >= 5 else { return }
         data.log.append(.init(key: key, title: title, start: start, seconds: secs))
     }
 
-    /// Focus on a planned block for its own length (what is left of it), with or without a task.
-    func startBlockFocus(_ b: PlanBlock) {
-        guard config.pomodoro else { return }
+    /// Focus on a planned block until its end, with or without a task. Returns false when Stint cannot
+    /// take it (not installed, or timing something for another app); the caller then rings the bell.
+    @discardableResult
+    func startBlockFocus(_ b: PlanBlock) -> Bool {
+        guard config.pomodoro, StintLink.installed else { return false }
+        if let s = stint, s.isActive, !s.isOurs { return false }
         if let key = b.key, item(key) != nil {
             data.today.removeAll { $0 == key }
             data.today.insert(key, at: 0)
         }
-        if focusing { logWork(); ticker?.invalidate(); ticker = nil }
+        let until = max(b.end, Date().addingTimeInterval(60))
+        expectingStartUntil = Date().addingTimeInterval(3)
+        if focusing {
+            // our own timer runs: stop it, then start the block (a start while a timer runs is refused)
+            logWork()
+            StintLink.stop()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { StintLink.start(task: b.title, until: until) }
+        } else {
+            StintLink.start(task: b.title, until: until)
+        }
         blockFocus = b
-        focusing = true
         if data.settings.focusDND { DoNotDisturb.turnOn() }
-        phase = .work
-        remaining = max(60, Int(b.end.timeIntervalSinceNow))
-        waitingForNext = false
-        running = true
-        workStartedAt = Date()
-        startTicker()
-        FocusPanel.shared.show()
         save()
+        pollSoon()
+        return true
+    }
+
+    private func pollSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Store.shared.pollStint() }
+    }
+
+    /// Read Stint's status file; follow what changed.
+    func pollStint() {
+        let new = StintLink.read()
+        if new != stint {
+            let old = stint
+            stint = new
+            follow(from: old, to: new)
+        }
+        let left = new?.secondsLeft() ?? 0
+        if left != remaining { remaining = left }
+        syncTitle()
+    }
+
+    private func follow(from old: StintStatus?, to new: StintStatus?) {
+        let ours = new.map { $0.isActive && $0.isOurs } ?? false
+        if ours { expectingStartUntil = .distantPast }
+        // after a restart of Focus Board: find the planned block a running "until" timer belongs to
+        if ours, blockFocus == nil, let n = new, let until = n.until {
+            blockFocus = plan(on: until).first { $0.title == n.task && abs($0.end.timeIntervalSince(until)) < 61 }
+        }
+        // focus time: from the moment a focus phase of our timer runs until it stops running
+        let workRunning = ours && new?.state == .running && new?.isFocus == true
+        if workStartedAt != nil && !workRunning { logWork(); save() }
+        if workRunning && workStartedAt == nil { workStartedAt = Date() }
+        guard let o = old, o.isOurs, o.isActive else {
+            if !ours && Date() >= expectingStartUntil { endedOurs() }
+            return
+        }
+        // a focus period ran out (Stint plays the sound and shows its panel)
+        if o.state == .running, o.isFocus, o.until == nil, let n = new, n.isOurs, n.state == .waiting {
+            data.pomodoros.append(Date())
+            save()
+            pomodorosToday = countPomodorosToday()
+        }
+        // a planned block reached its end: the bell says so, as before
+        if let n = new, n.isOurs, n.state == .finished {
+            BellPresenter.shared.show(text: "Time's up: \(blockFocus?.title ?? n.task ?? "planned block")")
+        }
+        if !ours && Date() >= expectingStartUntil { endedOurs() }
+    }
+
+    /// Our timer is over (stopped, finished, or replaced by another app's).
+    private func endedOurs() {
+        guard blockFocus != nil || DoNotDisturb.isOn else { return }
+        blockFocus = nil
+        DoNotDisturb.turnOff()
+    }
+
+    /// The timer shows the task you work on: after a tick-off, a skip or a new order of Today, tell Stint.
+    private func syncTitle() {
+        guard focusing, blockFocus == nil, stint?.until == nil, let it = current, Date() >= expectingStartUntil else { return }
+        guard stint?.task != it.title else { sentTitle = nil; return }
+        guard sentTitle != it.title else { return }
+        sentTitle = it.title
+        StintLink.retitle(it.title)
     }
 
     // MARK: quadrants and tasks
@@ -463,15 +475,6 @@ final class Store: ObservableObject {
         saveConfig(config)
     }
 
-    /// Who comes for "pal" and "posture" (gear menu, Character); written to config.json, counts from the next
-    /// visit. Starts from the file as it is now, so a hand edit made while the app runs is kept.
-    func setCharacter(_ c: PalCharacter) {
-        var fresh = AppConfig.load()
-        fresh.character = c.setting
-        saveConfig(fresh)
-        config.character = c.setting
-    }
-
     func resetQuadrants() {
         config.quadrants = QuadrantDef.classic
         saveConfig(config)
@@ -480,8 +483,6 @@ final class Store: ObservableObject {
     private func saveConfig(_ c: AppConfig) {
         do { try c.save() } catch { self.error = "Could not save the settings: " + error.localizedDescription }
     }
-
-    private var palOn: Bool { config.pal && data.settings.palBows }
 
     // MARK: settings
 
@@ -593,7 +594,6 @@ final class Store: ObservableObject {
         if !focusing { startFocus() }
     }
 
-    func setPalBows(_ on: Bool) { data.settings.palBows = on; save() }
     func setBlockReminders(_ on: Bool) { data.settings.blockReminders = on; save() }
     func setBlockAutoFocus(_ on: Bool) { data.settings.blockAutoFocus = on; save() }
     func setFocusDND(_ on: Bool) {
@@ -602,9 +602,6 @@ final class Store: ObservableObject {
         if !on { DoNotDisturb.turnOff() }
         save()
     }
-    func setWorkMinutes(_ m: Int) { data.settings.workMinutes = m; save() }
-    func setShortBreak(_ m: Int) { data.settings.shortBreakMinutes = m; save() }
-    func setLongBreak(_ m: Int) { data.settings.longBreakMinutes = m; save() }
 }
 
 func clock(_ seconds: Int) -> String {

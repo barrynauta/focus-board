@@ -1,5 +1,4 @@
 import AppKit
-import Pal
 import SwiftUI
 
 @main
@@ -12,7 +11,7 @@ struct FocusBoardApp: App {
             MainView().environmentObject(store)
         } label: {
             if store.focusing {
-                Text(store.waitingForNext ? "● next" : "\(store.phase == .work ? "●" : "○") \(clock(store.remaining))")
+                Text(store.waitingForNext ? "● next" : "\(store.onFocusPhase ? "●" : "○") \(clock(store.remaining))")
                     .monospacedDigit()
             } else {
                 Image(systemName: "checklist")
@@ -89,12 +88,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 9) { exit(0) }
             return
         }
-        if args.contains("--paltest") {
-            NSApp.setActivationPolicy(.accessory)
-            MainActor.assumeIsolated { PalPresenter.shared.show(line: PalModel.endLines[0]) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { exit(0) }
-            return
-        }
         if args.contains("--undotest") {
             // undo every completed entry in the (copied) sidecar
             MainActor.assumeIsolated {
@@ -124,12 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Screen recordings: made-up events instead of your calendars. Only with a separate data folder.
             let env = ProcessInfo.processInfo.environment
             if env["FOCUSBOARD_DEMO_CALENDAR"] != nil, env["FOCUSBOARD_HOME"] != nil { Screenshots.seedCalendar() }
-            // read config.json at each visit: a new "character" counts from the next visit, no restart
-            PalPresenter.shared.choose = { PalCharacter(setting: AppConfig.load().character) }
-            Sheets.prepare()   // cut new sheets now and make their in-betweens in the background
             BlockReminders.shared.start()
             Plugins.shared.start(Store.shared.config.plugins)
-            if Store.shared.config.posture { Posture.shared.start() }
         }
     }
 }

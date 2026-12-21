@@ -1,6 +1,6 @@
 # Focus Board
 
-A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: Today (your tasks for the day on a timeline, with a Pomodoro timer), an Eisenhower matrix to sort your tasks, and your calendar, plus a Check-in tab when [plugins](#plugins) such as a feelings journal or a photo of the day use it. Today and the matrix are two views on the same tasks: what you plan, tick off or delay in one shows in the other.
+A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: Today (your tasks for the day on a timeline, with a focus timer), an Eisenhower matrix to sort your tasks, and your calendar, plus a Check-in tab when [plugins](#plugins) such as a feelings journal or a photo of the day use it. Today and the matrix are two views on the same tasks: what you plan, tick off or delay in one shows in the other.
 
 (All tasks and events in the pictures below are made up.)
 
@@ -38,23 +38,21 @@ Click a task, in Today or in the matrix, to see everything about it: quadrant, n
 
 ### Focus mode
 
-*Start focus* opens a small panel that stays on top of your other windows, with the first task of Today and a Pomodoro timer: 25 minutes of focus, 5 minutes of break, a long break of 15 after four rounds (all adjustable in the gear menu). The dots count the focus periods you did today. The buttons pause, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. A sound marks the end of each focus period and break. The panel never takes the keyboard away from what you are working on. A planned block on the Today tab starts the same panel by itself, timed to the block instead of 25 minutes (see [Day plan](#day-plan-give-your-tasks-a-time)).
+The focus timer is a separate app, **Stint** (taken out of Focus Board on 21 Dec 2026, so that other apps can use the same timer; it lives in its own repository, not published yet). Focus Board plans and Stint times: *Start focus* asks Stint to start a Pomodoro on the first task of Today, and Stint shows its tomato and the time left in the menu bar, opens its small panel and plays a sound at the end of each focus period and break. The lengths (25 minutes of focus, 5 of break, a long break of 15 after four rounds) are Stint's settings.
 
-The tomato in the panel follows the timer: determined, with a headband, while you focus; a blank look when paused; dozing during a break; cheering when a focus period is done; eyes wide when the break is over.
+While the timer runs, the top of the Focus Board window shows the time left and the buttons that are about your tasks: pause or resume, tick the task off (the timer goes on with the next one), move it to the end of Today, or stop. Focus Board keeps logging the focus time per task and counting the focus periods of the day. A planned block on the Today tab starts Stint by itself, timed to the block's end instead of 25 minutes (see [Day plan](#day-plan-give-your-tasks-a-time)).
 
-<img src="docs/tomato.png" width="660" alt="The tomato's five moods: focusing, paused, on a break, focus period done, break over">
-
-<img src="docs/focus.png" width="396" alt="Focus panel: the current task and a 24:55 countdown with pause, done, later and stop buttons">
+Focus Board talks to Stint only through Stint's contract (a `stint://` link to start and stop, and Stint's status file to show the timer), so any other app can do the same. Without Stint installed, the header shows *Install Stint for the focus timer* instead of *Start focus*, and planned blocks get the bell instead of the timer. A timer that another app started is shown in the header, but its time is not logged here.
 
 ### Do Not Disturb while focusing
 
-Focus Board can switch macOS Do Not Disturb on while the focus timer is open (a Pomodoro or a planned block) and off when you stop, a block ends, or you quit the app. macOS has no way for an app to do that by itself, so it runs two shortcuts that you make once in the Shortcuts app:
+Focus Board can switch macOS Do Not Disturb on while its focus timer runs (a Pomodoro or a planned block) and off when you stop, a block ends, or you quit the app. macOS has no way for an app to do that by itself, so it runs two shortcuts that you make once in the Shortcuts app:
 
 1. New shortcut, name it exactly `Focus Board DND on`. Add the action *Set Focus*, set it to *Turn Do Not Disturb On* *Until Turned Off*.
 2. New shortcut `Focus Board DND off`, action *Set Focus*: *Turn Do Not Disturb Off*.
 3. In the gear menu, switch on *Do Not Disturb while focusing* (it appears once both shortcuts exist; give it a few seconds).
 
-You can pick another Focus than Do Not Disturb in the shortcuts, such as *Work*, or let them do more, such as closing Mail. The bear and the bell are Focus Board's own and still show.
+You can pick another Focus than Do Not Disturb in the shortcuts, such as *Work*, or let them do more, such as closing Mail. The bell is Focus Board's own and still shows.
 
 ### Calendar: today and the week ahead
 
@@ -68,9 +66,9 @@ The timeline on the Today tab, a bit like Structured. Drag a block to move it, d
 
 What happens around a planned block:
 
-- **Two minutes before:** a small golden bell swings in at the bottom right of the screen, where the bear visits, rings and says what is coming up. Click it to send it away.
-- **At the start:** the focus timer opens and starts by itself, for the block's own length (a 30-minute block gives 30 minutes), also for a block you typed yourself. The timer opening is the signal, so there is no second bell. With *Start the timer when a block starts* switched off in the gear menu, the bell says *Now: ...* instead.
-- **During the block:** the checkmark in the timer ends the block as done (a task block ticks its task off too); the cross only stops the timer.
+- **Two minutes before:** a small golden bell swings in at the bottom right of the screen, rings and says what is coming up. Click it to send it away.
+- **At the start:** Stint starts by itself, until the block's end (a 30-minute block gives 30 minutes), also for a block you typed yourself. The timer opening is the signal, so there is no second bell. With *Start the timer when a block starts* switched off in the gear menu, the bell says *Now: ...* instead.
+- **During the block:** the checkmark next to the timer in the Focus Board window ends the block as done (a task block ticks its task off too); the cross only stops the timer.
 - **At the end:** the timer stops and the bell says *Time's up*.
 - **macOS notifications:** at the start (a task block gets a *Start focus* button) and at the end (*Done*, or *15 minutes more*). Useful when the screen is locked; macOS asks once for permission, or allow Focus Board under System Settings, Notifications.
 
@@ -100,7 +98,7 @@ Needs macOS 14 and the Swift toolchain (Xcode or the command line tools).
     cd focus-board && ./make_app.sh
     open ~/Applications/FocusBoard.app
 
-`make_app.sh` builds a release binary, wraps it in an app bundle, signs it and installs it in `~/Applications`. It builds with `Pal` (the bear and the character sheets, also used by Posture Pal), which is in the `Pal` folder of this repository.
+`make_app.sh` builds a release binary, wraps it in an app bundle, signs it and installs it in `~/Applications`. For the focus timer, also build and install Stint (its own `make_app.sh`).
 
 **Signing.** macOS ties privacy permissions, such as calendar access, to the app's signature. An ad hoc signature changes with every build, so macOS would ask again after each rebuild. The script therefore signs with a local code-signing certificate when the login keychain has one (name in `SIGN_IDENTITY`, default `Barry Local Code Signing`), and falls back to ad hoc otherwise. To make your own, once:
 
@@ -166,17 +164,13 @@ Focus Board is a todo matrix with a Today list at heart; the rest is optional, i
 
 | Field | Default | What |
 |---|---|---|
-| `pomodoro` | `true` | the Pomodoro timer: *Start focus*, the focus panel, focus time per task, the minutes in the gear menu. `false` leaves the matrix, Today, the calendar and the Day plan; blocks then get the bell, not the timer |
-| `tomato` | `true` | the tomato in the focus panel |
-| `posture` | `false` | posture nudges, as in [Posture Pal](https://github.com/barrynauta/mac-apps/tree/main/posture-pal): after 20 minutes of active time at the Mac (locked screen, sleep or two minutes away start the count again) the Pal (the bear, or the character you chose) steps in at the bottom right and reminds you to sit tall. During a call (camera or microphone in use) it waits. The gear menu shows when the next one comes, and has *Show the Pal now*, snooze and the interval |
-| `pal` | `false` | the same Pal visits at the start and end of each focus period |
-| `character` | `"bear"` | who comes for `posture` and `pal`: `"bear"`, `"panda-bamboo"`, `"panda-martial-arts"`, `"random"` (another one each visit), the name of your own sheet in `~/Library/Application Support/Pal/Characters`, or a path to a sheet. Also in the gear menu under *Character*, with *Add your own character...*. Read at each visit, so a change counts without a restart. See [Posture Pal](../posture-pal/#characters) for making your own |
+| `pomodoro` | `true` | the focus timer through Stint: *Start focus*, focus time per task, the timer on planned blocks. `false` leaves the matrix, Today, the calendar and the Day plan; blocks then get the bell, not the timer |
 
 ```json
-{ "pomodoro": true, "tomato": true, "posture": true, "pal": true }
+{ "pomodoro": true }
 ```
 
-With `posture` on you don't need the separate Posture Pal app; run one of the two, or the bear comes twice. *Open at login* is in the gear menu.
+The tomato and the timer lengths are Stint's settings now. Posture nudges and the Pal visits are no longer part of Focus Board (removed 21 Dec 2026, to keep it to tasks and focus); the separate [Posture Pal](https://github.com/barrynauta/mac-apps/tree/main/posture-pal) app does posture nudges. The old `tomato`, `posture`, `pal` and `character` fields in `config.json` are ignored. *Open at login* is in the gear menu.
 
 ## Plugins
 

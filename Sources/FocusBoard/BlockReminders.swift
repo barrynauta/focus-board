@@ -1,4 +1,3 @@
-import Pal
 import Foundation
 import UserNotifications
 
@@ -43,26 +42,26 @@ final class BlockReminders: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Two minutes before a block starts: the bell at the bottom right. Waits while the bear visits.
+    /// Two minutes before a block starts: the bell at the bottom right.
     func checkBell(now: Date = Date()) {
         let store = Store.shared
         guard active, store.data.settings.blockReminders else { return }
         // a block has started (up to 5 minutes ago): the panel says so, and the timer runs for the block
         if let b = store.data.plan.first(where: {
             $0.done != true && !started.contains($0.id) && $0.start <= now && now.timeIntervalSince($0.start) < 300 && $0.end > now
-        }), !PalPresenter.shared.isShowing, !BellPresenter.shared.isShowing {
+        }), !BellPresenter.shared.isShowing {
             started.insert(b.id)
             announced.insert(b.id)
             // the timer opening is signal enough; the bell says "Now" only when the timer does not start
-            if store.data.settings.blockAutoFocus && store.config.pomodoro { store.startBlockFocus(b) }
-            else { BellPresenter.shared.show(text: "Now: \(short(b.title))\n\(hm(b.start)) to \(hm(b.end))") }
+            let timed = store.data.settings.blockAutoFocus && store.config.pomodoro && store.startBlockFocus(b)
+            if !timed { BellPresenter.shared.show(text: "Now: \(short(b.title))\n\(hm(b.start)) to \(hm(b.end))") }
             return
         }
         guard let b = store.data.plan.first(where: {
             $0.done != true && !announced.contains($0.id)
                 && $0.start.timeIntervalSince(now) <= 120 && $0.start.timeIntervalSince(now) > 0
         }) else { return }
-        guard !PalPresenter.shared.isShowing, !BellPresenter.shared.isShowing else { return }
+        guard !BellPresenter.shared.isShowing else { return }
         announced.insert(b.id)
         let title = short(b.title)
         let mins = Int((b.start.timeIntervalSince(now) / 60).rounded())
