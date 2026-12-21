@@ -58,19 +58,9 @@ struct AppConfig: Codable {
     var folded: [QuadrantDef] = []
     /// Where the app keeps Today, focus time and settings; default data.json in the app folder.
     var dataFile: String? = nil
-    /// The bear from Posture Pal bowing at the start and end of a focus period.
-    var pal: Bool = false
-    /// The Pomodoro timer: Start focus, the focus window, focus time per task, the minutes menu.
+    /// The focus timer: Start focus, focus time per task, the timer on planned blocks. The timer itself is
+    /// the separate Stint app (21 Dec 2026), driven through its contract (Stint.swift).
     var pomodoro: Bool = true
-    /// The tomato in the focus window.
-    var tomato: Bool = true
-    /// Posture nudges, as in Posture Pal: after so many minutes of active time at the Mac the bear steps in,
-    /// bows and reminds you to sit tall. Waits during calls; the interval and snooze are in the gear menu.
-    var posture: Bool = false
-    /// Who steps in for "pal" and "posture": "bear" (default), "random", the name of a sheet ("panda-bamboo",
-    /// "panda-martial-arts", or one of your own in ~/Library/Application Support/Pal/Characters) or a path to
-    /// a sheet. Read again at each visit.
-    var character: String = "bear"
     var markdown: MarkdownConfig? = nil
     /// "Send to Claude" in a task's details: opens Claude Code with a prompt about the task, filled in but
     /// not sent (you press Enter). Leave out for the defaults.
@@ -152,12 +142,8 @@ struct AppConfig: Codable {
         if quadrants.count != 4 { quadrants = d.quadrants }
         folded = try c.decodeIfPresent([QuadrantDef].self, forKey: .folded) ?? []
         dataFile = try c.decodeIfPresent(String.self, forKey: .dataFile)
-        pal = try c.decodeIfPresent(Bool.self, forKey: .pal) ?? false
         markdown = try c.decodeIfPresent(MarkdownConfig.self, forKey: .markdown)
         pomodoro = try c.decodeIfPresent(Bool.self, forKey: .pomodoro) ?? true
-        tomato = try c.decodeIfPresent(Bool.self, forKey: .tomato) ?? true
-        posture = try c.decodeIfPresent(Bool.self, forKey: .posture) ?? false
-        character = try c.decodeIfPresent(String.self, forKey: .character) ?? "bear"
         plugins = (try? c.decodeIfPresent([PluginConfig].self, forKey: .plugins)) ?? []
     }
 

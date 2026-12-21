@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Two minutes before a planned block starts: a small golden bell swings in at the bottom right (where
-/// the bear visits), rings, and says what is coming up. Click it to send it away; it leaves by itself
+/// Two minutes before a planned block starts: a small golden bell swings in at the bottom right,
+/// rings, and says what is coming up. Click it to send it away; it leaves by itself
 /// after about seven seconds. Never takes the keyboard from the app you work in.
 @MainActor
 final class BellPresenter {
