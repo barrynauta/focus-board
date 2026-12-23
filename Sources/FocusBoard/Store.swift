@@ -105,6 +105,7 @@ final class Store: ObservableObject {
         let fallback = config.folded.last?.id ?? config.quadrants.last?.id ?? "delete"
         if config.usesMarkdown, let md = config.markdown {
             source = MarkdownSource(config: md, fallbackQuadrant: fallback)
+            BoardFiles.readOnly = md.readOnly ?? false
         } else {
             source = LocalSource(url: AppPaths.tasks, fallbackQuadrant: fallback)
         }

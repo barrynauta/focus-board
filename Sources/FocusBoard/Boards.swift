@@ -109,9 +109,10 @@ func sortedByDue(_ items: [TodoItem]) -> [TodoItem] {
 }
 
 enum BoardError: LocalizedError {
-    case changed, cannotMove
+    case changed, cannotMove, readOnly
     var errorDescription: String? {
         switch self {
+        case .readOnly: "The boards are read only in Focus Board (\"readOnly\" in config.json): Quadrant changes them now. Make the change in Quadrant."
         case .changed: "The line changed in the board file since it was read (edited elsewhere). Reload and try again."
         case .cannotMove: "This task cannot go to that quadrant: no tag puts it there (a board rule in config.json decides where this board's tasks go)."
         }
@@ -121,6 +122,11 @@ enum BoardError: LocalizedError {
 /// Reads and writes markdown boards: open "- [ ]" lines, tags #urgent #important #followup #low.
 /// The boards are listed in the JSON file named by config.json ("markdown.boards").
 enum BoardFiles {
+    /// Set from config.json "markdown.readOnly" (23 Dec 2026): Quadrant writes the boards, Focus Board only reads.
+    nonisolated(unsafe) static var readOnly = false
+
+    /// Every write to a board file goes through here first.
+    static func checkWritable() throws { if readOnly { throw BoardError.readOnly } }
 
     private static let itemRE = try! NSRegularExpression(pattern: #"^\s*[-*]\s*\[( |x|X|~)\]\s+(.*\S)\s*$"#)
     private static let headingRE = try! NSRegularExpression(pattern: #"^(#{1,6})\s+(.*\S)\s*$"#)
@@ -174,6 +180,7 @@ enum BoardFiles {
     /// Re-reads the file first and touches only that one line.
     @discardableResult
     static func complete(_ item: TodoItem, in board: Board, on date: Date = Date()) throws -> String {
+        try checkWritable()
         let text = try String(contentsOf: board.path, encoding: .utf8)
         var lines = text.components(separatedBy: "\n")
         guard let i = lines.firstIndex(where: { ($0.hasSuffix("\r") ? String($0.dropLast()) : $0) == item.raw }) else {
@@ -219,6 +226,7 @@ enum BoardFiles {
     /// becomes "Tue 15 Dec: ...") or put in front, and a "(due 2026-12-14" on the line follows. One line only.
     @discardableResult
     static func redate(_ item: TodoItem, to day: Date, in board: Board) throws -> String {
+        try checkWritable()
         let text = try String(contentsOf: board.path, encoding: .utf8)
         var lines = text.components(separatedBy: "\n")
         guard let i = lines.firstIndex(where: { ($0.hasSuffix("\r") ? String($0.dropLast()) : $0) == item.raw }) else {
@@ -245,6 +253,7 @@ enum BoardFiles {
     /// replaced (or the tag is appended when the line has none). Re-reads the file and touches only that line.
     @discardableResult
     static func retag(_ item: TodoItem, to tag: Bucket, in board: Board) throws -> String {
+        try checkWritable()
         let text = try String(contentsOf: board.path, encoding: .utf8)
         var lines = text.components(separatedBy: "\n")
         guard let i = lines.firstIndex(where: { ($0.hasSuffix("\r") ? String($0.dropLast()) : $0) == item.raw }) else {
@@ -268,6 +277,7 @@ enum BoardFiles {
     /// (before the first "## ") when firstBlock, else at the top of the board's section or under its
     /// first "## " heading, else at the end. Returns the line.
     static func add(text: String, tag: Bucket, to board: Board, firstBlock: Bool, on date: Date = Date()) throws -> String {
+        try checkWritable()
         let body = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let content = (try? String(contentsOf: board.path, encoding: .utf8)) ?? ""
         let line = "- [ ] \(body) (added \(doneDate(date)) via app) #\(tag == .unsorted ? "followup" : tag.rawValue) "
@@ -312,6 +322,7 @@ enum BoardFiles {
 
     /// Undo a tick: the line that reads `done` gets its original text back.
     static func uncomplete(original: String, done: String, in board: Board) throws {
+        try checkWritable()
         let text = try String(contentsOf: board.path, encoding: .utf8)
         var lines = text.components(separatedBy: "\n")
         guard let i = lines.firstIndex(where: { ($0.hasSuffix("\r") ? String($0.dropLast()) : $0) == done }) else {
