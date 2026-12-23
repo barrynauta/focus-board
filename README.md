@@ -1,5 +1,7 @@
 # Focus Board
 
+[![License](https://img.shields.io/github/license/barrynauta/focus-board)](LICENSE) ![Platform](https://img.shields.io/badge/platform-macOS%2014%2B-lightgrey?logo=apple) ![Swift](https://img.shields.io/badge/Swift-5.10-F05138?logo=swift&logoColor=white)
+
 A macOS menu-bar app to work through the day one task at a time. Click the checklist icon in the menu bar and a window opens with three tabs: Today (your tasks for the day on a timeline, with a focus timer), an Eisenhower matrix to sort your tasks, and your calendar, plus a Check-in tab when [plugins](#plugins) such as a feelings journal or a photo of the day use it. Today and the matrix are two views on the same tasks: what you plan, tick off or delay in one shows in the other.
 
 (All tasks and events in the pictures below are made up.)
