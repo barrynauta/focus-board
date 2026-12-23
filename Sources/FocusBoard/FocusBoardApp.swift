@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--selftest"), i + 1 < args.count {
             // tick off the first open item of a COPY of a board file, to check the write path
             let b = Board(id: "test", title: "test", path: URL(fileURLWithPath: args[i + 1]), section: nil)
+            BoardFiles.readOnly = AppConfig.load().markdown?.readOnly ?? false // the same switch as the app
             if let first = BoardFiles.items(of: b).first {
                 do { try BoardFiles.complete(first, in: b); print("ticked: \(first.title)") } catch { print("error: \(error)") }
             }

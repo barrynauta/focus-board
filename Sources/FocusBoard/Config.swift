@@ -81,6 +81,8 @@ struct AppConfig: Codable {
         /// Which quadrant an item lands in; the first rule that matches wins. A rule has "board" and/or
         /// "tag" (urgent, important, followup, low, or "none" for lines without a tag) and "quadrant".
         var rules: [Rule] = Rule.defaults
+        /// true: the boards are only read, every change is refused (Quadrant writes them, 23 Dec 2026).
+        var readOnly: Bool? = nil
     }
 
     struct ClaudeConfig: Codable {
