@@ -269,8 +269,9 @@ enum BoardFiles {
     /// first "## " heading, else at the end. Returns the line.
     static func add(text: String, tag: Bucket, to board: Board, firstBlock: Bool, on date: Date = Date()) throws -> String {
         let body = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let line = "- [ ] \(body) (added \(doneDate(date)) via app) #\(tag == .unsorted ? "followup" : tag.rawValue)"
         let content = (try? String(contentsOf: board.path, encoding: .utf8)) ?? ""
+        let line = "- [ ] \(body) (added \(doneDate(date)) via app) #\(tag == .unsorted ? "followup" : tag.rawValue) "
+            + blockId(date, notIn: board)
         var lines = content.components(separatedBy: "\n")
         var at: Int?
         if firstBlock {
@@ -294,6 +295,19 @@ enum BoardFiles {
         }
         try lines.joined(separator: "\n").write(to: board.path, atomically: true, encoding: .utf8)
         return line
+    }
+
+    /// A block id "^t-20261223-a1b2" (date added, four random characters) that the board and its
+    /// TODO-done.md shadow do not use yet: every todo line carries one (kb-write todo_ids.py).
+    static func blockId(_ date: Date, notIn board: Board) -> String {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd"
+        let shadow = board.path.deletingPathExtension().path + "-done.md"
+        let used = [board.path.path, shadow].compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }.joined()
+        let chars = Array("0123456789abcdefghijklmnopqrstuvwxyz")
+        while true {
+            let id = "^t-\(f.string(from: date))-" + String((0..<4).map { _ in chars.randomElement()! })
+            if !used.contains(id) { return id }
+        }
     }
 
     /// Undo a tick: the line that reads `done` gets its original text back.
@@ -346,6 +360,7 @@ enum BoardFiles {
         t = t.replacingOccurrences(of: #"\[([^\]]+)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         t = t.replacingOccurrences(of: #"~~([^~]+)~~"#, with: "$1", options: .regularExpression)
         t = t.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "").replacingOccurrences(of: "*", with: "")
+        t = t.replacingOccurrences(of: #"\s*\^t-\d{8}-[0-9a-z]{4}\b"#, with: "", options: .regularExpression)
         // bookkeeping parentheticals the boards append
         t = t.replacingOccurrences(of: #"\s*\((?:added|due|dated|undated|moved|done)[^)]*\)"#, with: "", options: .regularExpression)
         t = t.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
